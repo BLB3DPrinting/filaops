@@ -24,6 +24,17 @@ Nothing was run locally. The merge changes CI configuration and frontend
 files only; CircleCI runs the full backend and frontend suites on the pull
 request.
 
+## Second merge: #1100
+
+After #1100 merged, `main` (`120778ad`) was merged into this branch again, so
+`uom-rebuild` also takes the two fixes that CodeRabbit asked for on this pull
+request: the upload job downloads and checks its own CodeQL bundle, and the
+page reloads only for a stale build. The merge had no conflicts and, like the
+first, touches no backend file and adds no migration. Nothing was run locally
+for it.
+
 ## Status checks
 
-No checks had run when this was written: the branch had not been pushed.
+First push (`7644337f`), read from the pull request: `CodeQL` and all twelve
+`ci/circleci` jobs succeeded. No checks had run on the second merge when this
+was written: it had not been pushed.
