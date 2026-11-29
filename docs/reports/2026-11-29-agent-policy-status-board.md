@@ -32,6 +32,16 @@ is in the Core project's agent memory.
 - `/ship` was not run. Under this repository's permission rules a session
   cannot reply on review threads, so that part of its loop may be refused.
 
+## Review
+
+CodeRabbit ran on the first commit: 1 finding. A session that could not reach
+the board had no way to deliver its row update and notes afterwards. Applied:
+the policy now says the session writes them in its report under "Pending for
+the board", tells the owner, and posts them itself when the board answers; if
+it has ended, the next session on that front posts them, and the start step
+tells it to look.
+
 ## Status checks
 
-No checks had run when this was written: the branch had not been pushed.
+No checks had reported when the pull request was read right after it was
+opened; only `auto-merge` had (skipped).
