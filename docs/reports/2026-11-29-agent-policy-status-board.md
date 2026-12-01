@@ -76,8 +76,23 @@ Replies drafted for the owner to post on the three threads of that review:
 ## Follow-ups
 
 The owner's instruction on 2026-12-01: after this round, further CodeRabbit
-findings on this pull request are listed here and not fixed in it. None had
-been posted when this file was committed.
+findings on this pull request are listed here and not fixed in it.
+
+CodeRabbit ran a fourth time, on commit `a72fb2bd`: 1 finding, not applied.
+
+- `AGENT_POLICY.md` line 100 (minor). The check for a matching note before
+  posting a pending item compares note text only. A later incident that
+  produces the same text as an older, closed note would be marked as posted
+  and never reach the other front. Suggested: give each pending item an
+  identity that stays the same across retries (for example the report path
+  and the item's number in it), write it in the note, and match on that.
+
+Reply drafted for the owner to post on that thread: "Not applied in this pull
+request, on the owner's instruction: recorded as a follow-up in
+`docs/reports/2026-11-29-agent-policy-status-board.md`."
+
+`main` was merged into this branch on 2026-12-01 (commit `7db95522`) to bring
+in the frontend lockfile update.
 
 ## Status checks
 
@@ -100,5 +115,19 @@ On commit `3be889f8`, the last one read before this file was committed:
   `codeql-upload`: pass.
 - `auto-merge`: skipped.
 - CodeRabbit: ran, 3 findings (above).
+
+On commit `7db95522`, read on 2026-12-01 while `core-backend-tests` was still
+running:
+
+- `ci/circleci: core-dependency-audit`: fail. A new high advisory against
+  `ws`, a development-only frontend package that is also on `main`. Not
+  fixed here.
+- `ci/circleci: core-backend-tests`: pending.
+- `CodeQL`, `ci/circleci: core-backend-static`, `core-diff`,
+  `core-frontend-build`, `core-frontend-unit`, `core-guardrails`,
+  `core-pro-guard`, `core-version-parity`, `codeql-python`,
+  `codeql-javascript-typescript`, `codeql-upload`: pass.
+- `auto-merge`: skipped.
+- CodeRabbit: ran, 1 finding (listed under Follow-ups).
 
 The commit that carries this file had not been checked when it was written.
