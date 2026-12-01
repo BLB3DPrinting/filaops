@@ -94,6 +94,28 @@ request, on the owner's instruction: recorded as a follow-up in
 `main` was merged into this branch on 2026-12-01 (commit `7db95522`) to bring
 in the frontend lockfile update.
 
+## Dependency fix carried in this pull request
+
+A high advisory against `ws` (GHSA-37g9-w4hg-h9qr) was published after that
+merge and failed `core-dependency-audit` here and on `main`. On the owner's
+instruction ("Fix it in #1101") the fix is in this pull request, not a
+separate one.
+
+- `frontend/package-lock.json`: `ws` 8.21.3 to 8.23.1, by
+  `npm audit fix --package-lock-only` with npm 11. Three lines; no other
+  package moved. `frontend/package.json` is unchanged.
+- `CHANGELOG.md`: one line under Unreleased, Security.
+- `ws` is development-only (Storybook and the browser test runner) and is not
+  in the production build.
+
+Run locally: the CI severity gate on fresh `npm audit --json` output
+(`blocking=[]`, exit 0); `npm ci`; `npm run build`;
+`npm run test:unit -- --run` (102 files, 939 tests passed).
+
+Not run: Storybook itself and the Playwright end-to-end tests. Two moderate
+advisories remain (`glob` and its `minimatch`); the gate reports them and does
+not block on them.
+
 ## Status checks
 
 On commit `3be889f8`, the last one read before this file was committed:
