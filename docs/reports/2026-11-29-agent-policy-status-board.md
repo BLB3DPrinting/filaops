@@ -112,6 +112,21 @@ Run locally: the CI severity gate on fresh `npm audit --json` output
 (`blocking=[]`, exit 0); `npm ci`; `npm run build`;
 `npm run test:unit -- --run` (102 files, 939 tests passed).
 
+The same check then failed on its Python step: a new advisory against
+`semver` 3.1.0 (GHSA-3qgw-g8j9-rcg4, fixed in 3.1.3) came back without a
+severity, and the gate fails closed on those.
+
+- `backend/requirements.txt`: `semver` 3.1.0 to 3.1.3. An existing pin moved
+  by a patch release; no new entry.
+- `CHANGELOG.md`: one more line under Unreleased, Security.
+- The backend uses `semver` in one place, `backend/app/core/version.py`, to
+  compare the running version with the latest release tag.
+
+Run locally for this step: a lookup of 3.1.3 in the OSV advisory database
+(no advisories) and the two `VersionInfo.parse` calls the backend makes,
+against 3.1.3. `pip-audit` and the backend test suite were not run locally;
+CI runs both.
+
 Not run: Storybook itself and the Playwright end-to-end tests. Two moderate
 advisories remain (`glob` and its `minimatch`); the gate reports them and does
 not block on them.
