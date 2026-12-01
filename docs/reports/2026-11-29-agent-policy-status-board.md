@@ -48,7 +48,57 @@ and only unmarked items are posted. A report on a branch not yet on `main`
 could not be found: the closing message now names the branch and the report
 path, and the start step reads the report from that branch.
 
+CodeRabbit ran a third time, on commit `3be889f8`: 3 findings, all applied on
+the owner's instruction.
+
+- The policy asked for replies on review threads that the repository's rules
+  stop a session from posting. Step 3 now says the owner posts them and the
+  session drafts each one in its report.
+- The Fault Register had no address. Its rule now carries the board's wording:
+  the address is in the project's agent memory, or the owner gives it, and it
+  is not written in this repository.
+- A session that posted an item and stopped before marking it would leave it
+  to be posted again. A session now checks the board for a matching note
+  before posting an unmarked item, and marks it without posting if one is
+  there.
+
+Replies drafted for the owner to post on the three threads of that review:
+
+- Line 58: "Applied: step 3 now says replies on review threads are the
+  owner's to post, and the session drafts each one in its report."
+- Line 77: "Applied: the Fault Register rule now says it is a private page
+  like the board, with its address in the project's agent memory or given by
+  the owner, and not written in this repository."
+- Line 94: "Applied: before posting an unmarked item the session checks the
+  board for a matching note; if one is there it marks the item and does not
+  post it again."
+
+## Follow-ups
+
+The owner's instruction on 2026-12-01: after this round, further CodeRabbit
+findings on this pull request are listed here and not fixed in it. None had
+been posted when this file was committed.
+
 ## Status checks
 
-No checks had reported when the pull request was read right after it was
-opened; only `auto-merge` had (skipped).
+On commit `3be889f8`, the last one read before this file was committed:
+
+- `ci/circleci: core-dependency-audit`: fail. Three advisories published
+  against frontend packages already on `main` (`cross-spawn`, `react-router`,
+  `react-router-dom`); this pull request changes no dependency. A separate
+  pull request onto `main` updates them.
+- `CodeQL`: pass.
+- `ci/circleci: core-backend-static`: pass.
+- `ci/circleci: core-backend-tests`: pass.
+- `ci/circleci: core-diff`: pass.
+- `ci/circleci: core-frontend-build`: pass.
+- `ci/circleci: core-frontend-unit`: pass.
+- `ci/circleci: core-guardrails`: pass.
+- `ci/circleci: core-pro-guard`: pass.
+- `ci/circleci: core-version-parity`: pass.
+- `ci/circleci: codeql-python`, `codeql-javascript-typescript`,
+  `codeql-upload`: pass.
+- `auto-merge`: skipped.
+- CodeRabbit: ran, 3 findings (above).
+
+The commit that carries this file had not been checked when it was written.
