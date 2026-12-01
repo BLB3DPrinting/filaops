@@ -41,6 +41,13 @@ the board", tells the owner, and posts them itself when the board answers; if
 it has ended, the next session on that front posts them, and the start step
 tells it to look.
 
+CodeRabbit ran again on 2026-12-01, after the owner asked for a review: 2
+findings, both applied on the owner's instruction. Pending items could be
+posted twice: whoever posts them now marks each one as posted in that report,
+and only unmarked items are posted. A report on a branch not yet on `main`
+could not be found: the closing message now names the branch and the report
+path, and the start step reads the report from that branch.
+
 ## Status checks
 
 No checks had reported when the pull request was read right after it was

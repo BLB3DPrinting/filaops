@@ -50,7 +50,8 @@ One front, one session, one branch. Every session follows these steps:
 
 1. **Start.** Read the board. Read every open note addressed to your front or
    to all sessions before any other work. Read your front's latest report
-   too: if it has a "Pending for the board" heading, post what it lists.
+   too, from its own branch if that branch is not on `main` yet: if it has a
+   "Pending for the board" heading, post the items not yet marked as posted.
 2. **Before code.** Write the kickoff in `docs/kickoffs/`: what the owner asked
    for, in his words, and what done looks like.
 3. **Finish.** The owner starts the commit, push, pull request and review loop
@@ -83,11 +84,14 @@ that nothing is lost:
 
 - It says so in its report, under a heading "Pending for the board", and
   writes there in full the row update and every note it could not post.
-- It tells the owner in its closing message that the board is behind.
+- It tells the owner in its closing message that the board is behind, and
+  names the branch and the path of that report.
 - The same session posts them when the board answers again. If that session
   has ended, the next session to work that front posts them: its start step
   includes reading the front's latest report for a "Pending for the board"
-  heading. Whoever posts them says so in their own report.
+  heading. Whoever posts them marks each item in that report as posted, with
+  the date and the session, and says so in their own report. Only unmarked
+  items are posted.
 
 ## Sacred Rule
 
