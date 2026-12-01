@@ -78,18 +78,24 @@ Replies drafted for the owner to post on the three threads of that review:
 The owner's instruction on 2026-12-01: after this round, further CodeRabbit
 findings on this pull request are listed here and not fixed in it.
 
-CodeRabbit ran a fourth time, on commit `a72fb2bd`: 1 finding, not applied.
+CodeRabbit ran a fourth time, on commit `7db95522`: 1 finding. It was first
+listed here as a follow-up; the owner then said to fix it in this pull
+request ("Yes, fix it", 2026-12-01), and it is applied.
 
 - `AGENT_POLICY.md` line 100 (minor). The check for a matching note before
-  posting a pending item compares note text only. A later incident that
-  produces the same text as an older, closed note would be marked as posted
-  and never reach the other front. Suggested: give each pending item an
-  identity that stays the same across retries (for example the report path
-  and the item's number in it), write it in the note, and match on that.
+  posting a pending item compared note text only. A later incident that
+  produced the same text as an older, closed note would have been marked as
+  posted and never reached the other front. Applied: pending items are a
+  numbered list, each posted item carries its reference (the report's path
+  and the item's number), and the check matches on that reference. A note
+  with the same wording and a different reference, or none, is a different
+  note.
 
-Reply drafted for the owner to post on that thread: "Not applied in this pull
-request, on the owner's instruction: recorded as a follow-up in
-`docs/reports/2026-11-29-agent-policy-status-board.md`."
+Reply drafted for the owner to post on that thread: "Applied: pending items
+are numbered, each posted item carries the report path and its number, and
+the check before posting matches on that reference, not on the wording."
+
+No other finding is open as a follow-up.
 
 `main` was merged into this branch on 2026-12-01 (commit `7db95522`) to bring
 in the frontend lockfile update.
@@ -166,5 +172,15 @@ running:
   `codeql-javascript-typescript`, `codeql-upload`: pass.
 - `auto-merge`: skipped.
 - CodeRabbit: ran, 1 finding (listed under Follow-ups).
+
+On commit `6daded9c`, which carries both dependency fixes:
+
+- `CodeQL`, `ci/circleci: core-backend-static`, `core-backend-tests`,
+  `core-dependency-audit`, `core-diff`, `core-frontend-build`,
+  `core-frontend-unit`, `core-guardrails`, `core-pro-guard`,
+  `core-version-parity`, `codeql-python`, `codeql-javascript-typescript`,
+  `codeql-upload`: pass.
+- `auto-merge`: skipped.
+- CodeRabbit: did not run on that commit.
 
 The commit that carries this file had not been checked when it was written.

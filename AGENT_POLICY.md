@@ -87,17 +87,20 @@ A session that cannot reach the board carries on, and does three things so
 that nothing is lost:
 
 - It says so in its report, under a heading "Pending for the board", and
-  writes there in full the row update and every note it could not post.
+  writes there in full the row update and every note it could not post, as a
+  numbered list.
 - It tells the owner in its closing message that the board is behind, and
   names the branch and the path of that report.
 - The same session posts them when the board answers again. If that session
   has ended, the next session to work that front posts them: its start step
   includes reading the front's latest report for a "Pending for the board"
   heading. Whoever posts them marks each item in that report as posted, with
-  the date and the session, and says so in their own report. Only unmarked
-  items are posted, and before posting one the session checks the board for
-  a matching note: if one is there, it marks the item and does not post it
-  again.
+  the date and the session, and says so in their own report. Each posted
+  item carries its reference: the path of that report and the item's number.
+  Only unmarked items are posted, and before posting one the session checks
+  the board for a note with the same reference: if one is there, it marks
+  the item and does not post it again. A note with the same wording and a
+  different reference, or none, is a different note.
 
 ## Sacred Rule
 
