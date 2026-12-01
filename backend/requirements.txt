@@ -1,14 +1,14 @@
 # backend/requirements.txt
 # (optional) replace your current file with this Postgres-friendly set
-fastapi==0.162.0
+fastapi==0.165.0
 uvicorn[standard]==0.54.0
-python-multipart==0.0.32
-sqlalchemy==2.1.6
+python-multipart==0.0.34
+sqlalchemy==2.1.9
 psycopg[binary]>=3.3.6
 alembic==1.20.1
-pydantic==2.14.1
-pydantic-settings==2.16.1
-email-validator==2.3.0
+pydantic==2.14.4
+pydantic-settings==2.16.3
+email-validator==2.4.0
 PyJWT==2.15.1
 # Direct dep (PR-05 token encryption — Fernet+HKDF in app/core/crypto.py).
 # Pulled in transitively by PyJWT/passlib in many envs, but CI's
@@ -20,13 +20,13 @@ slowapi==0.1.10
 python-dateutil==2.9.0.post0
 httpx==0.28.1
 requests==2.34.2
-semver==3.1.0
+semver==3.1.2
 reportlab==5.1.0
 sentry-sdk[fastapi]>=2.71.0
 
 # AI Invoice Parsing is a PRO feature (anthropic, pypdf)
 
-mypy==2.4.0
+mypy==2.4.1
 types-python-dateutil==2.9.0.20261021
 
 # Testing
