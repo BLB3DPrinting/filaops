@@ -171,10 +171,32 @@ def get_config_dir() -> Path:
     return Path(settings.LICENSE_CONFIG_DIR)
 
 
+class LicenseConfigDirError(PermissionError):
+    """``LICENSE_CONFIG_DIR`` could not be created.
+
+    Subclasses ``PermissionError`` so existing ``except OSError`` /
+    ``except PermissionError`` handlers keep working; the message names the
+    setting and the path so an operator knows what to fix.
+    """
+
+
 def ensure_config_dir() -> Path:
-    """Create the config directory if missing. Returns the path."""
+    """Create the config directory if missing. Returns the path.
+
+    Raises ``LicenseConfigDirError`` when the process may not create it
+    (typically a bind mount or volume owned by another user).
+    """
     cfg_dir = get_config_dir()
-    cfg_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+    except PermissionError as exc:
+        raise LicenseConfigDirError(
+            exc.errno,
+            f"Cannot create the license config directory {cfg_dir}: permission "
+            "denied. Set LICENSE_CONFIG_DIR to a directory this process can "
+            "write, or give the process write access to that path.",
+            str(cfg_dir),
+        ) from exc
     return cfg_dir
 
 
