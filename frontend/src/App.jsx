@@ -57,6 +57,7 @@ const AdminAccounting = lazy(() => import("./pages/admin/AdminAccounting"));
 const AdminPrinters = lazy(() => import("./pages/admin/AdminPrinters"));
 const AdminBambuddy = lazy(() => import("./pages/admin/AdminBambuddy"));
 const AdminScrapReasons = lazy(() => import("./pages/admin/AdminScrapReasons"));
+const AdminMaterialTypes = lazy(() => import("./pages/admin/AdminMaterialTypes"));
 const AdminSpools = lazy(() => import("./pages/admin/AdminSpools"));
 const AdminSecurity = lazy(() => import("./pages/admin/AdminSecurity"));
 const AdminCycleCount = lazy(() => import("./pages/admin/AdminCycleCount"));
@@ -392,6 +393,14 @@ export default function App() {
                       element={
                         <Suspense fallback={<PageLoader />}>
                           <AdminScrapReasons />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="material-types"
+                      element={
+                        <Suspense fallback={<PageLoader />}>
+                          <AdminMaterialTypes />
                         </Suspense>
                       }
                     />

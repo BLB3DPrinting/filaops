@@ -168,6 +168,7 @@ describe("ROUTE_LABELS coverage", () => {
       "/admin/accounting",
       "/admin/users",
       "/admin/scrap-reasons",
+      "/admin/material-types",
       "/admin/analytics",
       "/admin/settings",
       "/admin/security",
