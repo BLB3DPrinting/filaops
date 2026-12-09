@@ -233,7 +233,7 @@ cd frontend && npm test
 
 Need B2B wholesale portals, advanced reporting, Shopify/QuickBooks integrations, or AI-powered scheduling? **FilaOps PRO** adds enterprise features on top of the same codebase — no migration, no separate install.
 
-Coming soon at [blb3dprinting.com](https://blb3dprinting.com)
+PRO is in early access. [Join the early-access list](https://filaops.blb3dprinting.com/#pricing).
 
 ## License
 
