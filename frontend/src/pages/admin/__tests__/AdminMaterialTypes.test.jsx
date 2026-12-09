@@ -31,6 +31,7 @@ const oldAsa = { ...pla, id: 2, code: 'ASA_OLD', name: 'Old ASA', base_material:
 
 const crud = {
   items: [pla, oldAsa],
+  setItems: vi.fn(),
   loading: false,
   error: null,
   create: vi.fn(() => Promise.resolve({})),
@@ -122,6 +123,32 @@ describe('Material type editor follow-up', () => {
     renderPage()
     await waitFor(() => expect(api.get).toHaveBeenCalled())
     expect(screen.queryByText(/look like duplicates/)).not.toBeInTheDocument()
+  })
+})
+
+describe('list updates after a change', () => {
+  const applied = () => {
+    const updater = crud.setItems.mock.calls.at(-1)[0]
+    return updater([pla, oldAsa])
+  }
+
+  it('marks a deactivated type inactive without waiting for the refresh', async () => {
+    window.confirm = vi.fn(() => true)
+    crud.remove.mockImplementation(() => Promise.resolve({ ...pla, active: false }))
+    renderPage()
+    fireEvent.click(screen.getByText('Deactivate'))
+    await waitFor(() => expect(crud.setItems).toHaveBeenCalled())
+    expect(applied().find((mt) => mt.id === 1).active).toBe(false)
+    expect(crud.refresh).toHaveBeenCalled()
+  })
+
+  it('puts a saved edit into the list', async () => {
+    crud.update.mockImplementation(() => Promise.resolve({ ...pla, name: 'PLA Basic v2' }))
+    renderPage()
+    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Save Changes'))
+    await waitFor(() => expect(crud.setItems).toHaveBeenCalled())
+    expect(applied().find((mt) => mt.id === 1).name).toBe('PLA Basic v2')
   })
 })
 

@@ -425,12 +425,17 @@ async def create_material_item(
         logger.info(f"Updated existing material item: {existing.sku}")
         return _build_item_response(existing, db)
 
-    # Create new material product
+    # Create new material product. The shop's own SKU, if given, is used
+    # as-is; otherwise the default MAT-{process}-{type}-{color}.
+    custom_sku = (request.sku or "").strip() or None
+    if custom_sku and db.query(Product.id).filter(Product.sku == custom_sku).first():
+        raise HTTPException(status_code=400, detail=f"SKU '{custom_sku}' is already used by another item")
     product = create_material_product(
         db,
         material_type_code=request.material_type_code,
         color_code=request.color_code,
         commit=False,
+        sku=custom_sku,
     )
 
     if request.cost_per_kg is not None:

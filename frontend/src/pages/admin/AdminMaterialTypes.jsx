@@ -56,7 +56,7 @@ export default function AdminMaterialTypes() {
   const [editing, setEditing] = useState(null); // null | "new" | material type
   const [showInactive, setShowInactive] = useState(false);
 
-  const { items, loading, error, create, update, remove, refresh } = useCRUD(
+  const { items, setItems, loading, error, create, update, remove, refresh } = useCRUD(
     ENDPOINT,
     { extractKey: null }
   );
@@ -79,9 +79,21 @@ export default function AdminMaterialTypes() {
     ? materialTypes
     : materialTypes.filter((mt) => mt.active);
 
+  // Put the server's copy of a changed type into the list straight away, so
+  // the row updates even if the follow-up refresh is slow or fails.
+  const applySaved = (saved) => {
+    if (!saved || saved.id == null) return;
+    setItems((prev) => {
+      const list = prev || [];
+      return list.some((mt) => mt.id === saved.id)
+        ? list.map((mt) => (mt.id === saved.id ? saved : mt))
+        : [...list, saved];
+    });
+  };
+
   const run = async (action, message) => {
     try {
-      await action();
+      applySaved(await action());
       toast.success(message);
       refresh().catch(() => {});
       return true;
@@ -97,7 +109,7 @@ export default function AdminMaterialTypes() {
   const handleSave = async (payload) => {
     const isNew = editing === "new";
     try {
-      await (isNew ? create(payload) : update(editing.id, payload, "patch"));
+      applySaved(await (isNew ? create(payload) : update(editing.id, payload, "patch")));
     } catch (err) {
       const fieldErrors = apiFieldErrors(err);
       if (fieldErrors) return { fieldErrors };

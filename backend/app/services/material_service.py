@@ -254,8 +254,9 @@ def _legacy_material_sku(material_type: MaterialType, color: Color) -> str:
 def find_material_product(
     db: Session, material_type: MaterialType, color: Color, active_only: bool = False
 ) -> Optional[Product]:
-    """The item for this type and colour under either SKU format, preferring
-    the current one. Existing SKUs are never renamed."""
+    """The item for this type and colour: by the current SKU format, then the
+    older one, then any item linked to this type and colour (a shop's own
+    SKU). Existing SKUs are never renamed."""
     current = material_sku(material_type, color)
     query = db.query(Product).filter(
         Product.sku.in_([current, _legacy_material_sku(material_type, color)])
@@ -266,14 +267,24 @@ def find_material_product(
     for product in matches:
         if product.sku == current:
             return product
-    return matches[0] if matches else None
+    if matches:
+        return matches[0]
+    # An item with the shop's own SKU is found by its type and colour.
+    linked = db.query(Product).filter(
+        Product.material_type_id == material_type.id,
+        Product.color_id == color.id,
+    )
+    if active_only:
+        linked = linked.filter(Product.active.is_(True))
+    return linked.order_by(Product.id).first()
 
 
 def create_material_product(
     db: Session,
     material_type_code: str,
     color_code: str,
-    commit: bool = True
+    commit: bool = True,
+    sku: Optional[str] = None,
 ) -> Product:
     """
     Creates a 'material' type Product for a given material and color.
@@ -308,7 +319,8 @@ def create_material_product(
     existing_product = find_material_product(db, material_type, color)
     if existing_product:
         return existing_product
-    sku = material_sku(material_type, color)
+    # A caller-supplied SKU (the shop's own format) wins over the default.
+    sku = (sku or "").strip() or material_sku(material_type, color)
 
     # Create the new product with centralized UOM config
     new_product = Product(

@@ -122,6 +122,7 @@ class MaterialTypeItem(BaseModel):
     strength_rating: int | None
     requires_enclosure: bool
     filament_diameter: float = 1.75
+    process_type: str = "FDM"
 
 
 class MaterialTypePatch(BaseModel):
@@ -236,6 +237,7 @@ def list_material_types(
                     "strength_rating": m.strength_rating,
                     "requires_enclosure": m.requires_enclosure,
                     "filament_diameter": float(m.filament_diameter),
+                    "process_type": m.process_type or "FDM",
                 }
                 for m in materials
             ]

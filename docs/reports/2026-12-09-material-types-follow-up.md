@@ -15,6 +15,13 @@ Branch `claude/project-thread-oel9wc` from `main` at 84773eb7.
 | Duplicates | `GET /api/v1/admin/material-types/duplicates`, admin only, read only; the page shows a notice listing them. Nothing is merged. |
 | SKUs | `material_sku` gives `MAT-{process}-{type}-{color}`; `find_material_product` matches that or the older `MAT-{type}-{color}`, preferring the new one. Used by `create_material_product`, `get_material_product` and `POST /api/v1/items/material`. |
 
+## Owner follow-ups during review (2026-12-09)
+
+| Item | What changed |
+| --- | --- |
+| List refresh | Owner report: Deactivate saved, but the row changed only after leaving the page. Not reproduced: in a real browser (Playwright, vite dev, local backend) and in jsdom the follow-up GET ran and the row updated. The page now writes the server's reply (DELETE/PATCH/POST return the saved type) into the list at once, then refreshes, so the row no longer depends on the refetch. Root cause on the owner's Docker install is UNVERIFIED. |
+| Own SKUs | Owner concern: shops with their own SKU format. `MaterialItemCreate.sku` (optional); `create_material_product(sku=...)`; a SKU used by another item is refused (400). `find_material_product` also matches an item by `material_type_id` and `color_id`, so an item with a shop SKU is updated, not duplicated. `MaterialForm.jsx` has a SKU field with the default as placeholder. `GET /materials/types` returns `process_type`. |
+
 ## Price multiplier (owner question, 2026-12-09)
 
 Traced in Core main and ecosystem main 0cb5673. Nothing computes a price with
@@ -27,14 +34,50 @@ its own hard-coded table. Owner decision 2026-12-09 15:41Z (project chat:
 dead code"): the field is hidden in the editor. The column and API field stay;
 an edit sends the stored value back unchanged.
 
+## Resin and the process-selector form (owner questions, 2026-12-09)
+
+Resin is sold by volume. Core main models every material type as filament:
+`material_types` has `base_price_per_kg`, `filament_diameter` and nozzle and
+bed temperatures, and `create_material_product` stocks every material item in
+grams and buys it in kg (`DEFAULT_MATERIAL_UOM`). `uom_config.RESIN_UOM`
+(stock mL, buy L, cost per L) exists but is marked a placeholder and nothing
+uses it. So a resin type today is stocked and priced as if it were filament.
+
+uom-rebuild (0ba7bfd, not on main) adds a unit table with mL and L, area
+units and SHEET (migration 107). Volume, area and sheet units arrive with
+the unit rebuild, as vinyl does.
+
+Owner design (2026-12-09): Add Material Type opens one form with a process
+selector (FDM, resin, laser cutting, vinyl/sticker cutting), and only the
+fields for that process show. Owner: in a later PR, not 1118.
+
+Staged plan (OWNER-UNCONFIRMED beyond "later PR"):
+
+1. PR 1118 (this): no process-specific fields. Hiding FDM fields for resin
+   now would look fixed while resin is still stocked in grams and priced per
+   kg.
+2. After uom-rebuild reaches main: a process list (code, name, which fields
+   apply, default stock and purchase unit: FDM g/kg, resin mL/L, vinyl sheet
+   or area, laser sheet). The editor shows a process selector first and only
+   that process's fields. Price per purchase unit replaces price per kg
+   (migration numbered after 108). New material items take the process's
+   units. Existing FDM types unchanged.
+3. Later: the same process list on work centers and printers, so routings
+   and printer matching use it (today work centers have no process field and
+   printers keep capabilities in JSON).
+
 ## Checked in this session
 
 - Backend: `tests/endpoints/test_admin_material_types.py`,
   `tests/services/test_traceability_material_services.py` and
   `tests/endpoints/test_items*.py`: 164 passed. Wider run (`-k "material or item or
   import or sku or uom"`): 1296 passed.
-- Frontend: `src/pages/admin` unit tests 270 passed; ESLint
-  clean on the changed files.
+- Frontend: full unit suite 106 files, 983 tests passed; ESLint no errors on
+  the changed files (2 warnings in `MaterialForm.jsx` predate this PR).
+- Backend after the SKU and refresh changes (`-k "material or item or import
+  or sku or uom or bom"`): 1619 passed.
+- Deactivate in a real browser (Playwright against vite dev and a local
+  backend on a migrated database): the row left the list after the DELETE.
 
 ## Not verified
 
