@@ -51,6 +51,7 @@ export const ROUTE_LABELS = {
   "/admin/accounting": "Accounting",
   "/admin/users": "Team Members",
   "/admin/scrap-reasons": "Scrap Reasons",
+  "/admin/material-types": "Material Types",
   "/admin/analytics": "Analytics",
   "/admin/settings": "Settings",
   "/admin/security": "Security Audit",

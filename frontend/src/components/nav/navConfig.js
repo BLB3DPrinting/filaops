@@ -281,6 +281,12 @@ const navGroups = [
         icon: SettingsIcon,
         adminOnly: true,
       },
+      {
+        path: "/admin/material-types",
+        label: "Material Types",
+        icon: SettingsIcon,
+        adminOnly: true,
+      },
     ],
   },
 ];

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Material Types admin page.** Admins can add, edit, deactivate and reactivate material types from Admin > Material Types, instead of only through the materials CSV import. The page lists code, name, base material, density, price per kg (in the company currency), nozzle range and status, with inactive types behind a checkbox. A type's code is set when it is created and cannot be changed, because imports and variant data refer to types by code. Deleting deactivates: items, colors and inventory that use the type keep it. The API is `GET/POST /api/v1/admin/material-types` and `GET/PATCH/DELETE /api/v1/admin/material-types/{id}`, admin only. No database migration. Units of measure are not part of this page.
+
 ### Fixed
 
 - **A Docker install on a port other than 80 no longer sends its lists to port 80.** The frontend container passed the backend the host name without the port, and the backend builds its redirects from that. A list whose address is called without its trailing slash (Team Members, Customers, Purchase Orders, Quotes and others) is answered with a redirect, and the redirect pointed at `http://localhost/...`. On an install published on port 8080, say, the list failed to load, or the browser asked whatever else answers on port 80 and sent it the sign-in cookie. The redirect now keeps the host name and port the browser used. Installs on port 80, and installs behind a proxy on the standard HTTPS port, behave as before.
