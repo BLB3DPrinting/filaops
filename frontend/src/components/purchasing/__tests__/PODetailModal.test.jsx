@@ -102,3 +102,15 @@ describe('PODetailModal — currency display', () => {
     expect(screen.queryByText(/Subtotal:\s*\$90\.00/)).not.toBeInTheDocument()
   })
 })
+
+describe('PODetailModal — date-only fields', () => {
+  it('shows the order date on the calendar day the server sent', () => {
+    renderWith('USD')
+    expect(screen.getByText(new Date(2026, 0, 15).toLocaleDateString())).toBeInTheDocument()
+  })
+
+  it('shows "-" for missing dates', () => {
+    renderWith('USD')
+    expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(3)
+  })
+})

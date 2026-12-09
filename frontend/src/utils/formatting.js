@@ -80,6 +80,39 @@ export function formatDate(datetime) {
 }
 
 /**
+ * Parse a date-only value ("YYYY-MM-DD") as a LOCAL calendar date.
+ *
+ * `new Date("2026-01-15")` is UTC midnight by spec, which renders as
+ * Jan 14 anywhere west of UTC. Date-only fields (order, expected, received
+ * dates) have no time of day, so build the Date from its parts instead.
+ * Values carrying a time are handed to `parseDateTime`.
+ *
+ * @param {string|Date} value - "YYYY-MM-DD", a datetime string, or a Date
+ * @returns {Date|null} Date at local midnight, or null if empty/unparseable
+ */
+export function parseDateOnly(value) {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : parseDateTime(value);
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+/**
+ * Format a date-only value for display in the user's locale, without the
+ * UTC shift `new Date("YYYY-MM-DD")` causes.
+ *
+ * @param {string|Date} value - "YYYY-MM-DD", a datetime string, or a Date
+ * @param {Intl.DateTimeFormatOptions} [options] - passed to toLocaleDateString
+ * @param {string} [fallback=""] - returned when the value is empty or unparseable
+ * @returns {string}
+ */
+export function formatDateOnly(value, options, fallback = '') {
+  const d = parseDateOnly(value);
+  return d ? d.toLocaleDateString(undefined, options) : fallback;
+}
+
+/**
  * Format datetime to relative string
  * @param {string|Date} datetime - ISO datetime string or Date object
  * @returns {string} Relative time (e.g., "5 minutes ago", "in 2 hours")
