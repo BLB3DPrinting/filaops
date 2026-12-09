@@ -41,15 +41,28 @@ is written from the idea.
 
 ## Not verified
 
-- The CI runner's timezone is not known; if it is UTC the date tests pass
-  with or without the fix. The `TZ=America/Chicago` run above is the
-  evidence for the date fault.
+- (Closed by the review follow-up below: unit tests now run in a fixed
+  western timezone.)
 - The app was not opened in a browser.
 - The full backend suite was not run here; CI is the authority.
 
+## Review follow-up (2026-12-09)
+
+CodeRabbit review on head 1dc13ba: 1 finding (nitpick), 0 inline comments.
+It noted that a UTC runner passes the date tests with or without the fix.
+Fixed: `frontend/vitest.unit.config.js` sets `process.env.TZ =
+'America/Chicago'`, so every unit run (local and CI) uses a timezone west of
+UTC. Checked from a `TZ=UTC` shell: with the two component fixes reverted,
+3 of the purchasing tests fail; with them, the full unit suite passes (104
+files, 951 tests). ESLint clean on the config.
+
 ## Review-thread replies (drafts for the owner)
 
-None yet. Drafts go here as findings arrive.
+1. CodeRabbit review (nitpick, `formatDateOnly.test.js` lines 4 to 6):
+   "Fixed in the follow-up commit: `vitest.unit.config.js` now sets
+   `TZ=America/Chicago` for every unit run, so CI exercises the
+   date-only regression. From a UTC shell, reverting the component fixes
+   makes 3 purchasing tests fail; with them the full suite (951) passes."
 
 ## Status checks
 
