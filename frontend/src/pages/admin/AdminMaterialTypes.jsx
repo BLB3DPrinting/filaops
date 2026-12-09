@@ -287,7 +287,13 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
                   onChange: (e) =>
                     setForm((prev) => ({ ...prev, code: e.target.value.toUpperCase() })),
                 })
-              : field("code", "Code", { disabled: true, helpText: "Cannot be changed" })}
+              : field("code", "Code", {
+                  // readOnly, not disabled: the shared Modal's focus trap does not
+                  // skip disabled inputs, so a disabled first field breaks Tab.
+                  readOnly: true,
+                  "aria-readonly": true,
+                  helpText: "Cannot be changed",
+                })}
             {field("name", "Name *", { placeholder: "e.g. PLA Matte" })}
             {field("base_material", "Base material *", { placeholder: "e.g. PLA" })}
             <Select

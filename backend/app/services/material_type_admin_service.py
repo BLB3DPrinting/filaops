@@ -18,6 +18,7 @@ from typing import Any, List
 
 from fastapi import HTTPException
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.utils import get_or_404
@@ -109,7 +110,15 @@ def create_material_type(db: Session, data: dict[str, Any]) -> MaterialType:
         code=code, **{k: v for k, v in data.items() if k in EDITABLE_FIELDS}
     )
     db.add(material_type)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Two concurrent creates can both pass _check_code_free; the unique
+        # index on ``code`` rejects the second. Report it as the same 400.
+        db.rollback()
+        raise HTTPException(
+            status_code=400, detail=f"A material type with code '{code}' already exists"
+        )
     db.refresh(material_type)
     return material_type
 

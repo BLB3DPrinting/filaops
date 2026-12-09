@@ -62,6 +62,8 @@ one commit:
 | 4 | Minor: a pending save can close a replacement editor | The editor cannot be dismissed while saving (Cancel disabled, Escape and backdrop blocked). |
 | 5 | Minor: a failed refresh hides the table | Rows stay visible under an error banner with Retry; Retry also covers a failed first load. |
 | 6 | Minor: dialog lacks focus trap, Escape, focus restore | The editor uses the shared `components/Modal.jsx`. |
+| 7 | Minor (re-review of 425b865): two concurrent creates with the same code return 500 | `create_material_type` catches the unique-index `IntegrityError`, rolls back, and returns the same duplicate-code 400. Test forces the race by skipping the pre-check; it fails (500) without the fix. |
+| 8 | Minor (re-review of 425b865): the disabled Code input in edit mode breaks the modal's Tab wrap | Code is `readOnly` (with `aria-readonly`) in edit mode instead of `disabled`, so the shared Modal can focus it; create mode is unchanged. The shared Modal is not modified. |
 
 Checked: backend `test_admin_material_types.py` 26 passed; frontend full unit
 suite 103 files, 953 tests passed; page tests 14 passed; ESLint clean;
@@ -88,6 +90,16 @@ suite 103 files, 953 tests passed; page tests 14 passed; ESLint clean;
    failed first load."
 6. Modal focus handling (lines 255 to 256): "Fixed: the editor now uses
    components/Modal.jsx (focus trap, Escape, focus restore)."
+
+7. Concurrent duplicate code (`material_type_admin_service.py` line 112):
+   "Fixed: the create catches the unique-index IntegrityError, rolls back
+   and returns the same duplicate-code 400. A test forces the race."
+8. Disabled Code input and focus (`AdminMaterialTypes.jsx` line 272):
+   "Fixed: Code is read-only rather than disabled in edit mode, so the
+   modal's initial focus and Tab wrap reach it. Create mode is unchanged."
+
+Second follow-up checked: backend `test_admin_material_types.py` 27 passed;
+page tests 14 passed; ESLint clean.
 
 ## Status checks
 

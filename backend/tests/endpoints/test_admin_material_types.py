@@ -52,6 +52,15 @@ class TestCreate:
         assert resp.status_code == 400
         assert "already exists" in resp.json()["detail"]
 
+    def test_concurrent_duplicate_code_returns_400_not_500(self, client, created, monkeypatch):
+        # Simulate the race: the pre-check passes, the unique index refuses.
+        from app.services import material_type_admin_service as svc
+
+        monkeypatch.setattr(svc, "_check_code_free", lambda db, code: None)
+        resp = client.post(BASE, json=_payload(code=created["code"]))
+        assert resp.status_code == 400, resp.text
+        assert "already exists" in resp.json()["detail"]
+
     @pytest.mark.parametrize(
         "overrides",
         [

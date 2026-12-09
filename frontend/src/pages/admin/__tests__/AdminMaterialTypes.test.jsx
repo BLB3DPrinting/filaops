@@ -112,7 +112,10 @@ describe('AdminMaterialTypes editor', () => {
     renderPage()
     fireEvent.click(screen.getByText('Edit'))
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByLabelText('Code')).toBeDisabled()
+    const code = within(dialog).getByLabelText('Code')
+    // Read-only rather than disabled so the modal's focus trap can reach it.
+    expect(code).toHaveAttribute('readonly')
+    expect(code).not.toBeDisabled()
     fireEvent.change(within(dialog).getByLabelText('Name *'), { target: { value: 'PLA Basic v2' } })
     fireEvent.click(within(dialog).getByText('Save Changes'))
     await waitFor(() => expect(crud.update).toHaveBeenCalledTimes(1))
