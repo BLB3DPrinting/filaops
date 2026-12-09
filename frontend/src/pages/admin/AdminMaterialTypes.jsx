@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Modal from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { useCRUD } from "../../hooks/useCRUD";
 import { useFormatCurrency } from "../../hooks/useFormatCurrency";
@@ -15,7 +16,7 @@ import {
   TableCell,
   TableEmpty,
 } from "../../components/ui";
-import { toFormState, toPayload } from "./materialTypeForm";
+import { apiFieldErrors, toFormState, toPayload } from "./materialTypeForm";
 
 const ENDPOINT = "/api/v1/admin/material-types";
 
@@ -63,13 +64,23 @@ export default function AdminMaterialTypes() {
     }
   };
 
+  // Returns { fieldErrors } for the modal to show beside its inputs, or
+  // { failed } after a toast. The modal cannot be dismissed while this runs,
+  // so closing here always closes the editor that started the save.
   const handleSave = async (payload) => {
     const isNew = editing === "new";
-    const ok = await run(
-      () => (isNew ? create(payload) : update(editing.id, payload, "patch")),
-      isNew ? "Material type created" : "Material type updated"
-    );
-    if (ok) setEditing(null);
+    try {
+      await (isNew ? create(payload) : update(editing.id, payload, "patch"));
+    } catch (err) {
+      const fieldErrors = apiFieldErrors(err);
+      if (fieldErrors) return { fieldErrors };
+      toast.error(err.message);
+      return { failed: true };
+    }
+    toast.success(isNew ? "Material type created" : "Material type updated");
+    setEditing(null);
+    refresh().catch(() => {});
+    return {};
   };
 
   const handleDeactivate = (mt) => {
@@ -80,18 +91,10 @@ export default function AdminMaterialTypes() {
   const handleReactivate = (mt) =>
     run(() => update(mt.id, { active: true }, "patch"), "Material type reactivated");
 
-  if (loading && !materialTypes.length) {
+  if (loading && !materialTypes.length && !error) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 text-red-400">
-        {error}
       </div>
     );
   }
@@ -110,6 +113,18 @@ export default function AdminMaterialTypes() {
           Add Material Type
         </Button>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-4 bg-red-500/10 border border-red-500/30 rounded-lg p-4 text-red-400"
+        >
+          <span>Could not load material types: {error}</span>
+          <Button variant="ghost" onClick={() => refresh().catch(() => {})}>
+            Retry
+          </Button>
+        </div>
+      )}
 
       <label className="flex items-center gap-2 text-gray-400">
         <input
@@ -238,28 +253,31 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
     }
     setErrors({});
     setSaving(true);
+    let outcome = {};
     try {
-      await onSave(result.payload);
+      outcome = (await onSave(result.payload)) || {};
     } finally {
       setSaving(false);
     }
+    if (outcome.fieldErrors) setErrors(outcome.fieldErrors);
   };
 
   const processOptions = PROCESS_OPTIONS.some((o) => o.value === form.process_type)
     ? PROCESS_OPTIONS
     : [...PROCESS_OPTIONS, { value: form.process_type, label: form.process_type }];
 
+  const title = isNew ? "Add Material Type" : `Edit ${materialType.code}`;
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="material-type-modal-title"
+    <Modal
+      isOpen
+      onClose={onClose}
+      title={title}
+      disableClose={saving}
+      className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto"
     >
-      <div className="bg-gray-900 rounded-lg border border-gray-800 w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-y-auto">
-        <h2 id="material-type-modal-title" className="text-xl font-bold text-white mb-4">
-          {isNew ? "Add Material Type" : `Edit ${materialType.code}`}
-        </h2>
+      <div className="p-6">
+        <h2 className="text-xl font-bold text-white mb-4">{title}</h2>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {isNew
@@ -315,7 +333,7 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
             </label>
           </div>
           <div className="flex justify-end gap-3 pt-4">
-            <Button variant="ghost" type="button" onClick={onClose}>
+            <Button variant="ghost" type="button" onClick={onClose} disabled={saving}>
               Cancel
             </Button>
             <Button variant="primary" type="submit" disabled={saving}>
@@ -324,6 +342,6 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }

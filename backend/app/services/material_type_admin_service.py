@@ -45,9 +45,23 @@ EDITABLE_FIELDS = (
     "active",
 )
 
-# Columns that are NOT NULL in the table: an update may not clear them.
+# Fields an update may not clear: NOT NULL columns, plus nullable columns the
+# existing readers (``/api/v1/materials`` dropdowns, pricing) treat as always
+# set, e.g. ``float(price_multiplier)``.
 _REQUIRED_FIELDS = frozenset(
-    {"name", "base_material", "process_type", "density", "filament_diameter", "base_price_per_kg"}
+    {
+        "name",
+        "base_material",
+        "process_type",
+        "density",
+        "filament_diameter",
+        "base_price_per_kg",
+        "price_multiplier",
+        "requires_enclosure",
+        "is_customer_visible",
+        "display_order",
+        "active",
+    }
 )
 
 
@@ -103,7 +117,16 @@ def create_material_type(db: Session, data: dict[str, Any]) -> MaterialType:
 def update_material_type(
     db: Session, material_type_id: int, changes: dict[str, Any]
 ) -> MaterialType:
-    material_type = get_material_type(db, material_type_id)
+    # Lock the row so two concurrent edits cannot each pass the range check
+    # against stale values and together store an inverted min/max.
+    material_type = (
+        db.query(MaterialType)
+        .filter(MaterialType.id == material_type_id)
+        .with_for_update()
+        .first()
+    )
+    if material_type is None:
+        raise HTTPException(status_code=404, detail="Material type not found")
     unknown = set(changes) - set(EDITABLE_FIELDS)
     if unknown:
         raise HTTPException(

@@ -41,7 +41,7 @@ const crud = {
 vi.mock('../../../hooks/useCRUD', () => ({ useCRUD: () => crud }))
 
 import AdminMaterialTypes from '../AdminMaterialTypes'
-import { toPayload, toFormState } from '../materialTypeForm'
+import { apiFieldErrors, toPayload, toFormState } from '../materialTypeForm'
 
 const renderPage = (currency = 'USD') =>
   render(
@@ -52,6 +52,9 @@ const renderPage = (currency = 'USD') =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  crud.error = null
+  crud.create.mockImplementation(() => Promise.resolve({}))
+  crud.update.mockImplementation(() => Promise.resolve({}))
 })
 
 describe('AdminMaterialTypes list', () => {
@@ -143,5 +146,62 @@ describe('toPayload', () => {
   it('refuses a code with spaces', () => {
     const form = { ...toFormState(null), code: 'BAD CODE', name: 'x', base_material: 'x', density: '1', base_price_per_kg: '1' }
     expect(toPayload(form, { isNew: true }).errors.code).toBeDefined()
+  })
+})
+
+describe('AdminMaterialTypes review follow-ups', () => {
+  const openEdit = () => {
+    renderPage()
+    fireEvent.click(screen.getByText('Edit'))
+    return screen.getByRole('dialog')
+  }
+
+  it('shows the API field errors beside the inputs', async () => {
+    crud.update.mockImplementation(() =>
+      Promise.reject(
+        Object.assign(new Error('HTTP 422'), {
+          payload: { detail: [{ loc: ['body', 'density'], msg: 'Decimal input should have no more than 4 decimal places' }] },
+        }),
+      ),
+    )
+    const dialog = openEdit()
+    fireEvent.click(within(dialog).getByText('Save Changes'))
+    expect(await within(dialog).findByText(/no more than 4 decimal places/)).toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('cannot be dismissed while a save is pending', async () => {
+    let finish
+    crud.update.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    const dialog = openEdit()
+    fireEvent.click(within(dialog).getByText('Save Changes'))
+    await waitFor(() => expect(within(dialog).getByText('Cancel').closest('button')).toBeDisabled())
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    finish({})
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('closes on Escape when idle', () => {
+    openEdit()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps the rows and offers Retry when a refresh fails', () => {
+    crud.error = 'HTTP 503'
+    renderPage()
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503')
+    expect(screen.getByText('PLA_BASIC')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Retry'))
+    expect(crud.refresh).toHaveBeenCalled()
+  })
+})
+
+describe('apiFieldErrors', () => {
+  it('returns null for non-422 errors', () => {
+    expect(apiFieldErrors(new Error('boom'))).toBeNull()
+    expect(apiFieldErrors({ payload: { detail: 'Nope' } })).toBeNull()
   })
 })

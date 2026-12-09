@@ -102,9 +102,26 @@ class TestReadAndUpdate:
         resp = client.patch(f"{BASE}/{created['id']}", json={"code": "OTHER"})
         assert resp.status_code == 422
 
-    def test_required_field_cannot_be_cleared(self, client, created):
-        resp = client.patch(f"{BASE}/{created['id']}", json={"density": None})
+    @pytest.mark.parametrize(
+        "field",
+        ["density", "price_multiplier", "requires_enclosure", "is_customer_visible", "display_order", "active"],
+    )
+    def test_required_field_cannot_be_cleared(self, client, created, field):
+        resp = client.patch(f"{BASE}/{created['id']}", json={field: None})
         assert resp.status_code == 400
+        assert field in resp.json()["detail"]
+
+    def test_materials_reader_still_works_after_edits(self, client, created):
+        client.patch(f"{BASE}/{created['id']}", json={"price_multiplier": None})
+        resp = client.get("/api/v1/materials/types", params={"customer_visible_only": False})
+        assert resp.status_code == 200
+        assert created["code"] in [m["code"] for m in resp.json()["materials"]]
+
+    def test_optional_bounds_can_be_cleared(self, client, created):
+        client.patch(f"{BASE}/{created['id']}", json={"nozzle_temp_min": 190})
+        resp = client.patch(f"{BASE}/{created['id']}", json={"nozzle_temp_min": None})
+        assert resp.status_code == 200
+        assert resp.json()["nozzle_temp_min"] is None
 
     def test_range_checked_against_stored_values(self, client, created):
         client.patch(f"{BASE}/{created['id']}", json={"bed_temp_max": 60})

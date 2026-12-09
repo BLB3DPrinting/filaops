@@ -48,9 +48,46 @@ numbers 107 and 108 (uom-rebuild) are untouched. No Units tab, no change to
 - `docs/` API and schema reference files were not regenerated.
 - The full backend suite was not run here; CI is the authority.
 
+## Review follow-up (2026-12-09)
+
+CodeRabbit review on head d234fa6: 6 findings (1 major, 5 minor), all inline,
+none outside the diff. All six were checked against the code and fixed in
+one commit:
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| 1 | Major: PATCH `price_multiplier: null` stores NULL and `/api/v1/materials/types` then fails with `float(None)` | The service refuses explicit null for `price_multiplier`, `requires_enclosure`, `is_customer_visible`, `display_order`, `active` (400, names the field). Temperature bounds and other optional fields can still be cleared. Tests: one per field, plus the materials reader still answers 200 after an attempted clear. |
+| 2 | Minor: concurrent edits can store an inverted temperature range | `update_material_type` locks the row (`SELECT ... FOR UPDATE`) before reading the values it validates. |
+| 3 | Minor: a 422 shows only "HTTP 422" | `apiFieldErrors` maps FastAPI's `detail` list to the form's inputs; other errors still toast. |
+| 4 | Minor: a pending save can close a replacement editor | The editor cannot be dismissed while saving (Cancel disabled, Escape and backdrop blocked). |
+| 5 | Minor: a failed refresh hides the table | Rows stay visible under an error banner with Retry; Retry also covers a failed first load. |
+| 6 | Minor: dialog lacks focus trap, Escape, focus restore | The editor uses the shared `components/Modal.jsx`. |
+
+Checked: backend `test_admin_material_types.py` 26 passed; frontend full unit
+suite 103 files, 953 tests passed; page tests 14 passed; ESLint clean;
+`npm run build` built.
+
 ## Review-thread replies (drafts for the owner)
 
-None yet.
+1. Null values (`material_types.py` line 57): "Fixed: the service refuses
+   explicit null for price_multiplier, requires_enclosure,
+   is_customer_visible, display_order and active with a 400 naming the
+   field; temperature bounds stay clearable. Tests cover each field and
+   that /materials/types still answers 200."
+2. Concurrent range edits (`material_type_admin_service.py` line 119):
+   "Fixed: the update locks the row with SELECT ... FOR UPDATE before the
+   merged range check."
+3. Field-validation details (`AdminMaterialTypes.jsx` line 61): "Fixed: 422
+   detail entries are mapped to the matching inputs; other errors still
+   show as a toast."
+4. Earlier save closing a replacement editor (line 72): "Fixed: the editor
+   cannot be dismissed while a save is pending (Cancel disabled, Escape and
+   backdrop blocked), so the save always closes its own editor."
+5. Recovery after refresh failure (line 91): "Fixed: cached rows stay
+   visible under an error banner with a Retry button, which also covers a
+   failed first load."
+6. Modal focus handling (lines 255 to 256): "Fixed: the editor now uses
+   components/Modal.jsx (focus trap, Escape, focus restore)."
 
 ## Status checks
 

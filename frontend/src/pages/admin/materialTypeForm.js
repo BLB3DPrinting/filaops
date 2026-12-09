@@ -107,3 +107,22 @@ export function toPayload(form, { isNew }) {
   if (isNew) payload.code = form.code.trim().toUpperCase();
   return Object.keys(errors).length ? { errors } : { payload };
 }
+
+/**
+ * Map a FastAPI 422 response (`detail` is a list of `{loc, msg}`) to
+ * `{ field: message }` for the form's inputs. Returns null for any other
+ * error, which the page shows as a toast.
+ */
+export function apiFieldErrors(err) {
+  const detail = err?.payload?.detail;
+  if (!Array.isArray(detail)) return null;
+  const errors = {};
+  for (const item of detail) {
+    const loc = Array.isArray(item?.loc) ? item.loc : [];
+    const field = loc[0] === "body" ? loc[1] : undefined;
+    if (typeof field === "string" && !(field in errors)) {
+      errors[field] = item.msg || "Invalid value";
+    }
+  }
+  return Object.keys(errors).length ? errors : null;
+}
