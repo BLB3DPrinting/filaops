@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.deps import get_current_admin_user
 from app.db.session import get_db
 from app.services import material_type_admin_service as service
+from app.services.material_type_admin_service import normalize_code
 
 router = APIRouter(
     prefix="/material-types",
@@ -23,7 +24,7 @@ router = APIRouter(
     dependencies=[Depends(get_current_admin_user)],
 )
 
-_CODE_PATTERN = r"^[A-Z0-9][A-Z0-9_\-]*$"
+_CODE_PATTERN = r"^[A-Z0-9][A-Z0-9_]*$"
 
 
 def _upper_stripped(value):
@@ -79,7 +80,10 @@ class MaterialTypeCreate(_MaterialTypeFields):
     display_order: int = Field(100, ge=0, le=1_000_000)
     active: bool = True
 
-    _code = field_validator("code", mode="before")(_upper_stripped)
+    # Standard form before the pattern check: "abs-gf" and "ABS GF" -> "ABS_GF".
+    _code = field_validator("code", mode="before")(
+        lambda v: normalize_code(v) if isinstance(v, str) else v
+    )
 
 
 class MaterialTypeUpdate(_MaterialTypeFields):
@@ -120,6 +124,13 @@ def list_material_types(
 ):
     """List material types, inactive ones included unless asked otherwise."""
     return service.list_material_types(db, include_inactive=include_inactive)
+
+
+@router.get("/duplicates", response_model=List[List[MaterialTypeAdminResponse]])
+def list_duplicate_material_types(db: Session = Depends(get_db)):
+    """Groups of types whose codes match once normalized, e.g. ABS GF and
+    ABS-GF. Read only; nothing is merged."""
+    return service.find_duplicate_groups(db)
 
 
 @router.get("/{material_type_id}", response_model=MaterialTypeAdminResponse)

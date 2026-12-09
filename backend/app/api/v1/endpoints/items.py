@@ -339,10 +339,12 @@ async def create_material_item(
     Create a material item (shortcut for supply items with material_type/color).
 
     Automatically sets item_type='supply', procurement_type='buy', unit='G'.
-    SKU is auto-generated as: MAT-{material_type_code}-{color_code}
+    SKU is auto-generated as: MAT-{process}-{material_type_code}-{color_code}
+    (an existing item under the older MAT-{material_type_code}-{color_code} is reused)
     """
     from app.services.material_service import (
         create_material_product,
+        find_material_product,
         get_material_type,
         get_color,
         MaterialNotFoundError,
@@ -362,8 +364,7 @@ async def create_material_item(
         raise HTTPException(status_code=400, detail=str(e))
 
     # Check if product already exists
-    sku = f"MAT-{material_type.code}-{color.code}"
-    existing = db.query(Product).filter(Product.sku == sku).first()
+    existing = find_material_product(db, material_type, color)
     if existing:
         # Update existing product
         if request.cost_per_kg is not None:

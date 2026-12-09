@@ -18,6 +18,7 @@ from sqlalchemy import and_
 
 from app.logging_config import get_logger
 from app.models.material import MaterialType, Color, MaterialColor, MaterialInventory
+from app.services.material_type_admin_service import find_by_code, normalize_code
 from app.models.product import Product
 from app.models.inventory import Inventory, InventoryLocation
 from app.models.item_category import ItemCategory
@@ -238,6 +239,36 @@ def get_available_colors_for_material(
     return query.order_by(Color.display_order, Color.name).all()
 
 
+def material_sku(material_type: MaterialType, color: Color) -> str:
+    """SKU for a new material item: ``MAT-{process}-{type}-{color}``,
+    e.g. ``MAT-FDM-PLA_MATTE-CHARCOAL``."""
+    process = normalize_code(material_type.process_type or "FDM") or "FDM"
+    return f"MAT-{process}-{material_type.code}-{color.code}"
+
+
+def _legacy_material_sku(material_type: MaterialType, color: Color) -> str:
+    """The format used before the process was added: ``MAT-{type}-{color}``."""
+    return f"MAT-{material_type.code}-{color.code}"
+
+
+def find_material_product(
+    db: Session, material_type: MaterialType, color: Color, active_only: bool = False
+) -> Optional[Product]:
+    """The item for this type and colour under either SKU format, preferring
+    the current one. Existing SKUs are never renamed."""
+    current = material_sku(material_type, color)
+    query = db.query(Product).filter(
+        Product.sku.in_([current, _legacy_material_sku(material_type, color)])
+    )
+    if active_only:
+        query = query.filter(Product.active.is_(True))
+    matches = query.all()
+    for product in matches:
+        if product.sku == current:
+            return product
+    return matches[0] if matches else None
+
+
 def create_material_product(
     db: Session,
     material_type_code: str,
@@ -273,13 +304,11 @@ def create_material_product(
     material_type = get_material_type(db, material_type_code)
     color = get_color(db, color_code)
 
-    # Generate SKU from material and color
-    sku = f"MAT-{material_type.code}-{color.code}"
-
-    # Check if product already exists
-    existing_product = db.query(Product).filter(Product.sku == sku).first()
+    # Reuse the item if one exists under either SKU format
+    existing_product = find_material_product(db, material_type, color)
     if existing_product:
         return existing_product
+    sku = material_sku(material_type, color)
 
     # Create the new product with centralized UOM config
     new_product = Product(
@@ -344,14 +373,7 @@ def get_material_product(
     """
     material_type = get_material_type(db, material_type_code)
     color = get_color(db, color_code)
-    sku = f"MAT-{material_type.code}-{color.code}"
-
-    product = db.query(Product).filter(
-        Product.sku == sku,
-        Product.active.is_(True)
-    ).first()
-
-    return product
+    return find_material_product(db, material_type, color, active_only=True)
 
 def get_material_cost_per_kg(
     db: Session,
@@ -881,11 +903,12 @@ def import_materials_from_csv(
                     category_id = subcategory.id
 
             # Get or create material type
-            material_type = db.query(MaterialType).filter(
-                MaterialType.code == material_type_code
-            ).first()
+            # Match codes in their standard form, so "ABS GF" in a file finds
+            # an existing ABS_GF (or an older ABS-GF) instead of adding a type.
+            material_type = find_by_code(db, material_type_code)
             if not material_type:
                 base_material = _infer_base_material(material_type_code)
+                material_type_code = normalize_code(material_type_code)
                 material_type = MaterialType(
                     code=material_type_code,
                     name=material_type_code.replace("_", " ").title(),
