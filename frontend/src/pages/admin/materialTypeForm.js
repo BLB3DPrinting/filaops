@@ -24,6 +24,19 @@ const REQUIRED_FIELDS = {
   base_price_per_kg: "Base price per kg",
 };
 
+/**
+ * Standard form of a material type code, matching the server:
+ * "abs gf" / "ABS-GF" -> "ABS_GF".
+ */
+export function normalizeCode(raw) {
+  return String(raw ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s\-.]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
 const asText = (v) => (v === null || v === undefined ? "" : String(v));
 
 export function toFormState(mt) {
@@ -59,8 +72,8 @@ export function toPayload(form, { isNew }) {
   for (const [field, label] of Object.entries(REQUIRED_FIELDS)) {
     if (!String(form[field] ?? "").trim()) errors[field] = `${label} is required`;
   }
-  if (isNew && !/^[A-Z0-9][A-Z0-9_-]*$/.test(form.code.trim().toUpperCase())) {
-    errors.code = "Use letters, digits, _ or - (e.g. PLA_MATTE)";
+  if (isNew && !/^[A-Z0-9][A-Z0-9_]*$/.test(normalizeCode(form.code))) {
+    errors.code = "Use letters, digits and underscores (e.g. PLA_MATTE)";
   }
 
   const payload = {
@@ -104,7 +117,7 @@ export function toPayload(form, { isNew }) {
     }
   }
 
-  if (isNew) payload.code = form.code.trim().toUpperCase();
+  if (isNew) payload.code = normalizeCode(form.code);
   return Object.keys(errors).length ? { errors } : { payload };
 }
 

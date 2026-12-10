@@ -8,6 +8,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { API_URL } from "../config/api";
 import Modal from "./Modal";
+import { defaultMaterialSku, SKU_MAX_LENGTH } from "./materialSku";
+
 
 export default function MaterialForm({ isOpen, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
@@ -30,6 +32,8 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
     cost_per_kg: "",
     selling_price: "",
   });
+  // Blank means "use the default"; anything typed is the shop's own SKU.
+  const [customSku, setCustomSku] = useState("");
 
   const fetchMaterialTypes = useCallback(async () => {
     try {
@@ -79,6 +83,9 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
         selling_price: "",
       });
       setSelectedMaterialType("");
+      // Each opening starts on the default SKU; a value typed last time was
+      // for the item already made.
+      setCustomSku("");
       setError(null);
       setShowColorForm(false);
       setNewColorName("");
@@ -148,6 +155,7 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
       const payload = {
         material_type_code: formData.material_type_code,
         color_code: formData.color_code,
+        ...(customSku.trim() ? { sku: customSku.trim() } : {}),
         initial_qty_kg: parseFloat(formData.initial_qty_kg) || 0,
         cost_per_kg: formData.cost_per_kg
           ? parseFloat(formData.cost_per_kg)
@@ -183,6 +191,11 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
 
   const selectedMaterial = materialTypes.find(
     (m) => m.code === formData.material_type_code
+  );
+  const defaultSku = defaultMaterialSku(
+    selectedMaterial?.process_type,
+    formData.material_type_code || "TYPE",
+    formData.color_code || "COLOR"
   );
 
   return (
@@ -350,6 +363,30 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
               )}
             </div>
 
+            {/* SKU: default shown as the placeholder; type to use your own */}
+            <div>
+              <label htmlFor="material-sku" className="block text-sm font-medium text-gray-300 mb-1">
+                SKU
+              </label>
+              <input
+                id="material-sku"
+                type="text"
+                maxLength={50}
+                value={customSku}
+                onChange={(e) => setCustomSku(e.target.value)}
+                className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none"
+                placeholder={defaultSku}
+                aria-describedby="material-sku-help"
+              />
+              <p id="material-sku-help" className="mt-1 text-xs text-gray-400">
+                {defaultSku
+                  ? <>Leave blank to use {defaultSku}, or enter your own format.</>
+                  : <>The default SKU for this type and color would be longer than {SKU_MAX_LENGTH} characters, so enter your own.</>}
+                If this type and color already has an item, that item is
+                updated and keeps its SKU.
+              </p>
+            </div>
+
             {/* Initial Quantity */}
             <div>
               <label htmlFor="material-initial-qty" className="block text-sm font-medium text-gray-300 mb-1">
@@ -433,9 +470,8 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
           </form>
 
           <div className="mt-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl text-sm text-blue-300">
-            <strong>Note:</strong> This will create a Product with SKU format:
-            MAT-{formData.material_type_code || "TYPE"}-
-            {formData.color_code || "COLOR"}
+            <strong>Note:</strong> This will create a Product with SKU{" "}
+            {customSku.trim() || defaultSku || "of your choice (enter one above)"}
           </div>
         </div>
     </Modal>

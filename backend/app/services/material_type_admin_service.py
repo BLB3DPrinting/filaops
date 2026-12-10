@@ -8,12 +8,16 @@ Rules:
 - ``code`` is set at creation and never changes: products, colours and
   inventory rows refer to a type by id, but variant metadata, imports and
   integrations refer to it by code.
+- Codes are stored in one standard form (``normalize_code``): upper case,
+  with spaces and hyphens turned into underscores, so "ABS GF", "ABS-GF"
+  and "abs_gf" are the same type.
 - Nothing is hard-deleted. Deleting a type deactivates it, because
   products and inventory keep foreign keys to it and its colour links
   cascade on delete.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, List
 
 from fastapi import HTTPException
@@ -66,11 +70,51 @@ _REQUIRED_FIELDS = frozenset(
 )
 
 
+_SEPARATORS = re.compile(r"[\s\-.]+")
+_UNDERSCORES = re.compile(r"_+")
+
+
+def normalize_code(raw: str) -> str:
+    """Standard form of a material type code: ``"abs-gf "`` -> ``"ABS_GF"``."""
+    code = _SEPARATORS.sub("_", (raw or "").strip().upper())
+    return _UNDERSCORES.sub("_", code).strip("_")
+
+
+def _normalized_code_sql(column):
+    """SQL twin of ``normalize_code`` for codes already stored, which may
+    predate it (e.g. ``ABS-GF``, ``ABS--GF`` or ``PA6.CF`` from an earlier
+    CSV import): runs of spaces, hyphens, periods and underscores become one
+    underscore, and underscores at either end are dropped."""
+    return func.upper(
+        func.btrim(func.regexp_replace(column, r"[\s._-]+", "_", "g"), "_")
+    )
+
+
+def find_by_code(db: Session, code: str) -> MaterialType | None:
+    """The type whose code matches ``code`` once both are normalized."""
+    return (
+        db.query(MaterialType)
+        .filter(_normalized_code_sql(MaterialType.code) == normalize_code(code))
+        .order_by(MaterialType.id)
+        .first()
+    )
+
+
 def list_material_types(db: Session, include_inactive: bool = True) -> List[MaterialType]:
     query = db.query(MaterialType)
     if not include_inactive:
         query = query.filter(MaterialType.active.is_(True))
     return query.order_by(MaterialType.display_order, MaterialType.name).all()
+
+
+def find_duplicate_groups(db: Session) -> List[List[MaterialType]]:
+    """Types whose codes are the same once normalized (e.g. ``ABS GF`` and
+    ``ABS-GF``), oldest first in each group. Read only: merging them means
+    moving items and inventory, which is an owner decision."""
+    groups: dict[str, List[MaterialType]] = {}
+    for mt in db.query(MaterialType).order_by(MaterialType.id).all():
+        groups.setdefault(normalize_code(mt.code), []).append(mt)
+    return [group for group in groups.values() if len(group) > 1]
 
 
 def get_material_type(db: Session, material_type_id: int) -> MaterialType:
@@ -91,19 +135,18 @@ def _check_ranges(values: dict[str, Any]) -> None:
 
 
 def _check_code_free(db: Session, code: str) -> None:
-    taken = (
-        db.query(MaterialType.id)
-        .filter(func.upper(MaterialType.code) == code.upper())
-        .first()
-    )
+    taken = find_by_code(db, code)
     if taken:
         raise HTTPException(
-            status_code=400, detail=f"A material type with code '{code}' already exists"
+            status_code=400,
+            detail=f"A material type with code '{taken.code}' already exists",
         )
 
 
 def create_material_type(db: Session, data: dict[str, Any]) -> MaterialType:
-    code = data["code"]
+    code = normalize_code(data["code"])
+    if not code:
+        raise HTTPException(status_code=400, detail="Code is required")
     _check_code_free(db, code)
     _check_ranges(data)
     material_type = MaterialType(

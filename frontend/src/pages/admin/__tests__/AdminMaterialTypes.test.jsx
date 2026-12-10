@@ -31,6 +31,7 @@ const oldAsa = { ...pla, id: 2, code: 'ASA_OLD', name: 'Old ASA', base_material:
 
 const crud = {
   items: [pla, oldAsa],
+  setItems: vi.fn(),
   loading: false,
   error: null,
   create: vi.fn(() => Promise.resolve({})),
@@ -40,8 +41,12 @@ const crud = {
 }
 vi.mock('../../../hooks/useCRUD', () => ({ useCRUD: () => crud }))
 
+// Stable object, like the real memoized hook.
+const api = { get: vi.fn(() => Promise.resolve([])) }
+vi.mock('../../../hooks/useApi', () => ({ useApi: () => api }))
+
 import AdminMaterialTypes from '../AdminMaterialTypes'
-import { apiFieldErrors, toPayload, toFormState } from '../materialTypeForm'
+import { apiFieldErrors, normalizeCode, toPayload, toFormState } from '../materialTypeForm'
 
 const renderPage = (currency = 'USD') =>
   render(
@@ -55,6 +60,113 @@ beforeEach(() => {
   crud.error = null
   crud.create.mockImplementation(() => Promise.resolve({}))
   crud.update.mockImplementation(() => Promise.resolve({}))
+  crud.items = [pla, oldAsa]
+  api.get.mockImplementation(() => Promise.resolve([]))
+})
+
+describe('Material type editor follow-up', () => {
+  it('uses the light dialog style so field labels are readable', () => {
+    renderPage()
+    fireEvent.click(screen.getByText('Add Material Type'))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.className).toContain('bg-paper')
+    expect(dialog.className).not.toContain('bg-gray-900')
+  })
+
+  it('explains strength and hides the unused price multiplier', () => {
+    renderPage()
+    fireEvent.click(screen.getByText('Add Material Type'))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/1 = weakest, 10 = strongest/)).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText(/Price multiplier/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the stored price multiplier when editing', async () => {
+    crud.items = [{ ...pla, price_multiplier: '1.30' }, oldAsa]
+    renderPage()
+    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Save Changes'))
+    await waitFor(() => expect(crud.update).toHaveBeenCalledTimes(1))
+    expect(crud.update.mock.calls[0][1].price_multiplier).toBe('1.30')
+  })
+
+  it('shows the standard form of a typed code before saving', () => {
+    renderPage()
+    fireEvent.click(screen.getByText('Add Material Type'))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Code *'), { target: { value: 'abs gf' } })
+    expect(within(dialog).getByText(/Saved as ABS_GF/)).toBeInTheDocument()
+  })
+
+  it('offers processes already used by a material type', () => {
+    crud.items = [pla, { ...pla, id: 3, code: 'VINYL_X', process_type: 'CUT' }]
+    renderPage()
+    fireEvent.click(screen.getAllByText('Edit')[0])
+    const process = within(screen.getByRole('dialog')).getByLabelText('Process')
+    const values = [...process.querySelectorAll('option')].map((o) => o.value)
+    expect(values).toEqual(['FDM', 'RESIN', 'SLS', 'CUT'])
+  })
+
+  it('lists likely duplicates without merging anything', async () => {
+    api.get.mockImplementation(() =>
+      Promise.resolve([[
+        { id: 7, code: 'ABS GF', name: 'Abs Gf' },
+        { id: 8, code: 'ABS-GF', name: 'Abs-Gf' },
+      ]]),
+    )
+    renderPage()
+    expect(await screen.findByText('Abs Gf (ABS GF), Abs-Gf (ABS-GF)')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledWith('/api/v1/admin/material-types/duplicates')
+  })
+
+  it('shows no duplicate notice when there are none', async () => {
+    renderPage()
+    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    expect(screen.queryByText(/look like duplicates/)).not.toBeInTheDocument()
+  })
+})
+
+describe('list updates after a change', () => {
+  const applied = () => {
+    const updater = crud.setItems.mock.calls.at(-1)[0]
+    return updater([pla, oldAsa])
+  }
+
+  it('marks a deactivated type inactive without waiting for the refresh', async () => {
+    window.confirm = vi.fn(() => true)
+    crud.remove.mockImplementation(() => Promise.resolve({ ...pla, active: false }))
+    renderPage()
+    fireEvent.click(screen.getByText('Deactivate'))
+    await waitFor(() => expect(crud.setItems).toHaveBeenCalled())
+    expect(applied().find((mt) => mt.id === 1).active).toBe(false)
+    expect(crud.refresh).toHaveBeenCalled()
+  })
+
+  it('puts a saved edit into the list', async () => {
+    crud.update.mockImplementation(() => Promise.resolve({ ...pla, name: 'PLA Basic v2' }))
+    renderPage()
+    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Save Changes'))
+    await waitFor(() => expect(crud.setItems).toHaveBeenCalled())
+    expect(applied().find((mt) => mt.id === 1).name).toBe('PLA Basic v2')
+  })
+})
+
+describe('normalizeCode', () => {
+  it.each([
+    ['ABS GF', 'ABS_GF'],
+    ['ABS-GF', 'ABS_GF'],
+    ['abs_gf', 'ABS_GF'],
+    ['  pla - matte ', 'PLA_MATTE'],
+    ['PA6.CF', 'PA6_CF'],
+  ])('%s -> %s', (raw, expected) => {
+    expect(normalizeCode(raw)).toBe(expected)
+  })
+
+  it('sends the standard form on create', () => {
+    const form = { ...toFormState(null), code: 'petg-hf', name: 'x', base_material: 'petg', density: '1.27', base_price_per_kg: '20' }
+    expect(toPayload(form, { isNew: true }).payload.code).toBe('PETG_HF')
+  })
 })
 
 describe('AdminMaterialTypes list', () => {
@@ -146,8 +258,13 @@ describe('toPayload', () => {
     expect(toPayload(form, { isNew: false }).payload.nozzle_temp_max).toBeNull()
   })
 
-  it('refuses a code with spaces', () => {
+  it('turns spaces in a code into underscores', () => {
     const form = { ...toFormState(null), code: 'BAD CODE', name: 'x', base_material: 'x', density: '1', base_price_per_kg: '1' }
+    expect(toPayload(form, { isNew: true }).payload.code).toBe('BAD_CODE')
+  })
+
+  it('refuses a code with other symbols', () => {
+    const form = { ...toFormState(null), code: 'BAD$CODE', name: 'x', base_material: 'x', density: '1', base_price_per_kg: '1' }
     expect(toPayload(form, { isNew: true }).errors.code).toBeDefined()
   })
 })

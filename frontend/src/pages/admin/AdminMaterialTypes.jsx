@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Modal from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { useCRUD } from "../../hooks/useCRUD";
@@ -16,7 +16,8 @@ import {
   TableCell,
   TableEmpty,
 } from "../../components/ui";
-import { apiFieldErrors, toFormState, toPayload } from "./materialTypeForm";
+import { apiFieldErrors, normalizeCode, toFormState, toPayload } from "./materialTypeForm";
+import { useApi } from "../../hooks/useApi";
 
 const ENDPOINT = "/api/v1/admin/material-types";
 
@@ -25,6 +26,18 @@ const PROCESS_OPTIONS = [
   { value: "RESIN", label: "Resin" },
   { value: "SLS", label: "SLS" },
 ];
+
+// The standard processes plus any already used by a material type, so a
+// process added through an import or the API can be picked here too.
+const processOptionsFor = (materialTypes, current) => {
+  const options = [...PROCESS_OPTIONS];
+  for (const value of [...materialTypes.map((mt) => mt.process_type), current]) {
+    if (value && !options.some((o) => o.value === value)) {
+      options.push({ value, label: value });
+    }
+  }
+  return options;
+};
 
 const DIAMETER_OPTIONS = [
   { value: "1.75", label: "1.75 mm" },
@@ -43,18 +56,44 @@ export default function AdminMaterialTypes() {
   const [editing, setEditing] = useState(null); // null | "new" | material type
   const [showInactive, setShowInactive] = useState(false);
 
-  const { items, loading, error, create, update, remove, refresh } = useCRUD(
+  const { items, setItems, loading, error, create, update, remove, refresh } = useCRUD(
     ENDPOINT,
     { extractKey: null }
   );
   const materialTypes = items || [];
+  const api = useApi();
+  const [duplicates, setDuplicates] = useState([]);
+
+  // Re-checked whenever the list changes, e.g. after a save or deactivation.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get(`${ENDPOINT}/duplicates`)
+      .then((groups) => !cancelled && setDuplicates(Array.isArray(groups) ? groups : []))
+      .catch(() => !cancelled && setDuplicates([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [api, items]);
   const shown = showInactive
     ? materialTypes
     : materialTypes.filter((mt) => mt.active);
 
+  // Put the server's copy of a changed type into the list straight away, so
+  // the row updates even if the follow-up refresh is slow or fails.
+  const applySaved = (saved) => {
+    if (!saved || saved.id == null) return;
+    setItems((prev) => {
+      const list = prev || [];
+      return list.some((mt) => mt.id === saved.id)
+        ? list.map((mt) => (mt.id === saved.id ? saved : mt))
+        : [...list, saved];
+    });
+  };
+
   const run = async (action, message) => {
     try {
-      await action();
+      applySaved(await action());
       toast.success(message);
       refresh().catch(() => {});
       return true;
@@ -70,7 +109,7 @@ export default function AdminMaterialTypes() {
   const handleSave = async (payload) => {
     const isNew = editing === "new";
     try {
-      await (isNew ? create(payload) : update(editing.id, payload, "patch"));
+      applySaved(await (isNew ? create(payload) : update(editing.id, payload, "patch")));
     } catch (err) {
       const fieldErrors = apiFieldErrors(err);
       if (fieldErrors) return { fieldErrors };
@@ -113,6 +152,26 @@ export default function AdminMaterialTypes() {
           Add Material Type
         </Button>
       </div>
+
+      {duplicates.length > 0 && (
+        <div
+          role="status"
+          className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 text-amber-300"
+        >
+          <p className="font-medium">These material types look like duplicates:</p>
+          <ul className="list-disc ml-5 mt-1">
+            {duplicates.map((group) => (
+              <li key={group.map((mt) => mt.id).join("-")}>
+                {group.map((mt) => `${mt.name} (${mt.code})`).join(", ")}
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm mt-2">
+            Nothing is merged automatically. Items keep the type they use;
+            deactivate the one you no longer want offered.
+          </p>
+        </div>
+      )}
 
       {error && (
         <div
@@ -215,6 +274,7 @@ export default function AdminMaterialTypes() {
       {editing && (
         <MaterialTypeModal
           materialType={editing === "new" ? null : editing}
+          knownTypes={materialTypes}
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />
@@ -223,7 +283,7 @@ export default function AdminMaterialTypes() {
   );
 }
 
-function MaterialTypeModal({ materialType, onSave, onClose }) {
+function MaterialTypeModal({ materialType, knownTypes = [], onSave, onClose }) {
   const isNew = !materialType;
   const [form, setForm] = useState(() => toFormState(materialType));
   const [errors, setErrors] = useState({});
@@ -262,9 +322,7 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
     if (outcome.fieldErrors) setErrors(outcome.fieldErrors);
   };
 
-  const processOptions = PROCESS_OPTIONS.some((o) => o.value === form.process_type)
-    ? PROCESS_OPTIONS
-    : [...PROCESS_OPTIONS, { value: form.process_type, label: form.process_type }];
+  const processOptions = processOptionsFor(knownTypes, form.process_type);
 
   const title = isNew ? "Add Material Type" : `Edit ${materialType.code}`;
 
@@ -274,16 +332,19 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
       onClose={onClose}
       title={title}
       disableClose={saving}
+      variant="workbench"
       className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto"
     >
       <div className="p-6">
-        <h2 className="text-xl font-bold text-white mb-4">{title}</h2>
+        <h2 className="text-xl font-bold text-ink mb-4">{title}</h2>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {isNew
               ? field("code", "Code *", {
                   placeholder: "e.g. PLA_MATTE",
-                  helpText: "Cannot be changed later",
+                  helpText: form.code && normalizeCode(form.code) !== form.code
+                    ? `Saved as ${normalizeCode(form.code)}. Cannot be changed later`
+                    : "Letters, digits and underscores. Cannot be changed later",
                   onChange: (e) =>
                     setForm((prev) => ({ ...prev, code: e.target.value.toUpperCase() })),
                 })
@@ -302,7 +363,10 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
               value={form.process_type}
               onChange={set("process_type")}
             />
-            {field("density", "Density (g/cm³) *", { inputMode: "decimal" })}
+            {field("density", "Density (g/cm³) *", {
+              inputMode: "decimal",
+              helpText: "Used to turn volume into weight, e.g. PLA 1.24",
+            })}
             <Select
               label="Filament diameter"
               options={DIAMETER_OPTIONS}
@@ -310,17 +374,27 @@ function MaterialTypeModal({ materialType, onSave, onClose }) {
               onChange={set("filament_diameter")}
             />
             {field("base_price_per_kg", "Base price per kg *", { inputMode: "decimal" })}
-            {field("price_multiplier", "Price multiplier", { inputMode: "decimal" })}
+            {/* price_multiplier is not shown: nothing computes a price with it
+                yet. The stored value is kept and sent back unchanged. */}
             {field("nozzle_temp_min", "Nozzle min (°C)", { inputMode: "numeric" })}
             {field("nozzle_temp_max", "Nozzle max (°C)", { inputMode: "numeric" })}
             {field("bed_temp_min", "Bed min (°C)", { inputMode: "numeric" })}
             {field("bed_temp_max", "Bed max (°C)", { inputMode: "numeric" })}
-            {field("volumetric_flow_limit", "Max flow (mm³/s)", { inputMode: "decimal" })}
-            {field("strength_rating", "Strength (1–10)", { inputMode: "numeric" })}
-            {field("display_order", "Display order", { inputMode: "numeric" })}
+            {field("volumetric_flow_limit", "Max flow (mm³/s)", {
+              inputMode: "decimal",
+              helpText: "Fastest the nozzle can melt this material",
+            })}
+            {field("strength_rating", "Strength (1–10)", {
+              inputMode: "numeric",
+              helpText: "1 = weakest, 10 = strongest; shown to customers comparing materials",
+            })}
+            {field("display_order", "Display order", {
+              inputMode: "numeric",
+              helpText: "Lower numbers list first",
+            })}
           </div>
           {field("description", "Description")}
-          <div className="flex flex-wrap gap-6 text-gray-300">
+          <div className="flex flex-wrap gap-6 text-ink-2">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
