@@ -81,6 +81,9 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
         selling_price: "",
       });
       setSelectedMaterialType("");
+      // Each opening starts on the default SKU; a value typed last time was
+      // for the item already made.
+      setCustomSku("");
       setError(null);
       setShowColorForm(false);
       setNewColorName("");

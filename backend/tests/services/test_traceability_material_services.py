@@ -1164,6 +1164,32 @@ class TestImportMaterialsFromCsv:
             MaterialType.code == f"PLA_MATTE_{uid.upper()}"
         ).count() == 1
 
+    def test_import_refuses_code_with_no_letters_or_digits(self, db):
+        uid = _uid()
+        csv_bytes = self._build_csv([
+            {
+                "sku": f"MAT-EMPTY-{uid}",
+                "name": "Empty Code",
+                "material type": "--",
+                "material color name": f"Empty {uid}",
+                "price": "20.00",
+            }
+        ])
+        result = material_service.import_materials_from_csv(
+            db, file_content=csv_bytes, update_existing=False,
+        )
+        assert result["skipped"] == 1
+        assert "no letters or digits" in result["errors"][0]["error"]
+        assert db.query(MaterialType).filter(MaterialType.code == "").count() == 0
+
+    @pytest.mark.parametrize("stored", ["PA6.CF-{u}", "ABS--GF-{u}", "_EDGE_{u}_", "X_-_Y {u}"])
+    def test_find_by_code_matches_older_stored_forms(self, db, stored):
+        from app.services.material_type_admin_service import find_by_code, normalize_code
+
+        code = stored.format(u=_uid())
+        existing = _make_material_type(db, code=code)
+        assert find_by_code(db, normalize_code(code)).id == existing.id
+
     def test_import_skips_existing_without_update(self, db, make_product):
         existing = make_product(item_type="supply", unit="G")
         csv_bytes = self._build_csv([

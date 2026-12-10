@@ -82,8 +82,12 @@ def normalize_code(raw: str) -> str:
 
 def _normalized_code_sql(column):
     """SQL twin of ``normalize_code`` for codes already stored, which may
-    predate it (e.g. ``ABS-GF`` from an earlier CSV import)."""
-    return func.upper(func.replace(func.replace(column, "-", "_"), " ", "_"))
+    predate it (e.g. ``ABS-GF``, ``ABS--GF`` or ``PA6.CF`` from an earlier
+    CSV import): runs of spaces, hyphens, periods and underscores become one
+    underscore, and underscores at either end are dropped."""
+    return func.upper(
+        func.btrim(func.regexp_replace(column, r"[\s._-]+", "_", "g"), "_")
+    )
 
 
 def find_by_code(db: Session, code: str) -> MaterialType | None:

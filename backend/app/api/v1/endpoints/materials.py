@@ -275,6 +275,7 @@ def update_material_type(
         strength_rating=mt.strength_rating,
         requires_enclosure=mt.requires_enclosure,
         filament_diameter=float(mt.filament_diameter),
+        process_type=mt.process_type or "FDM",
     )
 
 

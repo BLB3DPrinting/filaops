@@ -42,4 +42,14 @@ describe('MaterialForm SKU', () => {
     await waitFor(() => expect(posted).not.toBeNull())
     expect(posted.sku).toBe('FIL-0042')
   })
+
+  it('clears a typed SKU when the form is opened again', async () => {
+    const { rerender } = render(<MaterialForm isOpen onClose={() => {}} onSuccess={() => {}} />)
+    await screen.findByRole('option', { name: /Resin Std/ })
+    fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'FIL-0042' } })
+    rerender(<MaterialForm isOpen={false} onClose={() => {}} onSuccess={() => {}} />)
+    rerender(<MaterialForm isOpen onClose={() => {}} onSuccess={() => {}} />)
+    await screen.findByRole('option', { name: /Resin Std/ })
+    expect(screen.getByLabelText('SKU')).toHaveValue('')
+  })
 })

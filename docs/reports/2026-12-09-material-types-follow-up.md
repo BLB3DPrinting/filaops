@@ -79,6 +79,39 @@ Staged plan (OWNER-UNCONFIRMED beyond "later PR"):
 - Deactivate in a real browser (Playwright against vite dev and a local
   backend on a migrated database): the row left the list after the DELETE.
 
+- After the CodeRabbit review (8 findings, all fixed): the 11 new regression
+  tests failed on the previous head and pass now. Backend `-k "material or item
+  or import or sku or uom or bom or quote"`: 2101 passed. Frontend
+  `src/components`: 59 files, 468 tests passed. ESLint: no errors on the
+  changed files.
+
+## CodeRabbit review on 6164357 (ran, 8 findings)
+
+Review 6288017732: 8 inline findings, no outside-diff findings in the body.
+Each was checked against the code and was real; each is fixed with a test.
+
+| Comment | Finding | Fix |
+| --- | --- | --- |
+| 4879003340 | Diameter PATCH answered `FDM` for a resin type | Returns the stored `process_type` |
+| 4879003358 | Default SKU can pass `VARCHAR(50)` and give a 500 | Falls back to `MAT-{type}-{color}`; if that is too long too, a 400 asks for the shop's own SKU |
+| 4879003397 | An SKU match owned by another type/colour was reused | SKU matches must be the same type and colour (or carry no links); otherwise 409 |
+| 4879003409 | Linked fallback could pick a finished good | Fallback and SKU matches limited to `material` and `supply` items |
+| 4879003421 | Concurrent custom SKU hit the unique index as a 500 | Insert runs in a savepoint; `IntegrityError` becomes a 409 without undoing the caller's other work |
+| 4879003434 | CSV code `--` became an empty code | Row reported as an error and skipped |
+| 4879003447 | SQL code match missed `.`, repeated separators and edge `_` | SQL now matches `normalize_code` (regexp + trim) |
+| 4879003462 | `customSku` survived reopening the form | Cleared on open; kept after a failed submit |
+
+### Review-thread replies (drafts for the owner)
+
+- 4879003340: Fixed: the PATCH response now carries `mt.process_type` (falls back to FDM only when unset). Test: `test_diameter_patch_reports_the_stored_process`.
+- 4879003358: Fixed: when `MAT-{process}-{type}-{color}` passes 50 characters the older `MAT-{type}-{color}` is used (that format is already looked up), and when that is too long as well the request gets a 400 asking for its own SKU. Tests: `test_long_default_sku_falls_back_to_the_shorter_format`, `test_default_sku_too_long_for_any_format_asks_for_own_sku`.
+- 4879003397: Fixed: an SKU match is reused only when it has the same material type and colour (or no links, for items made before they were stored). If another pair owns the default SKU, creation returns 409 and leaves that item untouched. Test: `test_default_sku_owned_by_another_material_is_not_reused`.
+- 4879003409: Fixed: both the SKU lookup and the linked fallback now only match `material` and `supply` items, so CSV-imported supply items still match and finished goods do not. Test: `test_finished_good_linked_to_the_type_is_not_treated_as_material`.
+- 4879003421: Fixed: the insert runs in a savepoint and a unique-index `IntegrityError` becomes a 409, so the index stays the guard and the caller's other work in the transaction is kept. Test: `test_concurrent_shop_sku_returns_409_not_500`.
+- 4879003434: Fixed: a CSV material type with no letters or digits is reported on its row and skipped before any lookup or insert. Test: `test_import_refuses_code_with_no_letters_or_digits`.
+- 4879003447: Fixed: the SQL side now uses `upper(btrim(regexp_replace(code, '[\s._-]+', '_', 'g'), '_'))`, the same rule as `normalize_code`; stored codes are not changed. Regression cases: `PA6.CF`, `ABS--GF`, `_EDGE_`, `X_-_Y`.
+- 4879003462: Fixed: the open/reset effect now clears `customSku`; a failed submit does not reset it, so the user can correct it. Test: "clears a typed SKU when the form is opened again".
+
 ## Not verified
 
 - Not checked in a browser; the dialog style is asserted by class in tests.
