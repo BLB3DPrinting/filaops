@@ -62,5 +62,7 @@ describe('MaterialForm SKU', () => {
     const color14 = 'C'.repeat(14)
     expect(defaultMaterialSku('FDM', type30, color14)).toBe(`MAT-${type30}-${color14}`)
     expect(defaultMaterialSku('FDM', 'T'.repeat(40), 'C'.repeat(20))).toBe('')
+    // 50 characters as the server counts them, 51 UTF-16 units.
+    expect(defaultMaterialSku('FDM', 'T'.repeat(35), 'BLUE_\u{1F535}')).toBe(`MAT-FDM-${'T'.repeat(35)}-BLUE_\u{1F535}`)
   })
 })

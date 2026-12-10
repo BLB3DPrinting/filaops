@@ -126,6 +126,15 @@ Frontend `src/components`: 59 files, 469 tests passed.
 - 4879172222: Fixed: the preview normalizes the process the same way as the server (collapse repeated underscores, trim edge underscores, FDM when empty), so `_FDM_` shows `MAT-FDM-…`. Test: "shows the default the server will use".
 - 4879172230: Fixed: the preview applies the same 50-character fallback to `MAT-{type}-{color}`, and when neither fits the help text asks for the shop's own SKU instead of showing one. Same test covers the 30/14 and 40/20 cases.
 
+## CodeRabbit review on 1063d6a (ran, 1 finding)
+
+Review 6288361915: 1 inline finding. Real (an emoji in a colour code counts
+as 2 in JavaScript but 1 in Python), fixed: the preview counts code points.
+
+### Review-thread replies (drafts for the owner)
+
+- 4879295391: Fixed: both length checks in `materialSku.js` now count code points (`Array.from(value).length`), matching Python's `len`. Test case: type `T`x35 with colour `BLUE_🔵` shows the full format.
+
 ## Not verified
 
 - Not checked in a browser; the dialog style is asserted by class in tests.

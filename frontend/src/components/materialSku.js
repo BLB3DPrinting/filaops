@@ -1,5 +1,8 @@
 export const SKU_MAX_LENGTH = 50;
 
+// Characters as the server counts them (Python len), not UTF-16 units.
+const codePoints = (value) => Array.from(value).length;
+
 // The SKU the server gives a new item when none is typed. Kept in step with
 // material_sku() in backend/app/services/material_service.py: the process is
 // normalized like a code (FDM if empty), and when the full form passes 50
@@ -13,7 +16,7 @@ export function defaultMaterialSku(processType, typeCode, colorCode) {
       .replace(/_+/g, "_")
       .replace(/^_+|_+$/g, "") || "FDM";
   const full = `MAT-${process}-${typeCode}-${colorCode}`;
-  if (full.length <= SKU_MAX_LENGTH) return full;
+  if (codePoints(full) <= SKU_MAX_LENGTH) return full;
   const legacy = `MAT-${typeCode}-${colorCode}`;
-  return legacy.length <= SKU_MAX_LENGTH ? legacy : "";
+  return codePoints(legacy) <= SKU_MAX_LENGTH ? legacy : "";
 }
