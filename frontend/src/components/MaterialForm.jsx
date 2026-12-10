@@ -8,6 +8,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { API_URL } from "../config/api";
 import Modal from "./Modal";
+import { defaultMaterialSku, SKU_MAX_LENGTH } from "./materialSku";
+
 
 export default function MaterialForm({ isOpen, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
@@ -190,12 +192,11 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
   const selectedMaterial = materialTypes.find(
     (m) => m.code === formData.material_type_code
   );
-  const process = String(selectedMaterial?.process_type || "FDM")
-    .toUpperCase()
-    .replace(/[\s\-.]+/g, "_");
-  const defaultSku = `MAT-${process}-${formData.material_type_code || "TYPE"}-${
+  const defaultSku = defaultMaterialSku(
+    selectedMaterial?.process_type,
+    formData.material_type_code || "TYPE",
     formData.color_code || "COLOR"
-  }`;
+  );
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Create New Material" disableClose={loading}>
@@ -378,7 +379,9 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
                 aria-describedby="material-sku-help"
               />
               <p id="material-sku-help" className="mt-1 text-xs text-gray-400">
-                Leave blank to use {defaultSku}, or enter your own format.
+                {defaultSku
+                  ? <>Leave blank to use {defaultSku}, or enter your own format.</>
+                  : <>The default SKU for this type and color would be longer than {SKU_MAX_LENGTH} characters, so enter your own.</>}
                 If this type and color already has an item, that item is
                 updated and keeps its SKU.
               </p>
@@ -468,7 +471,7 @@ export default function MaterialForm({ isOpen, onClose, onSuccess }) {
 
           <div className="mt-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl text-sm text-blue-300">
             <strong>Note:</strong> This will create a Product with SKU{" "}
-            {customSku.trim() || defaultSku}
+            {customSku.trim() || defaultSku || "of your choice (enter one above)"}
           </div>
         </div>
     </Modal>

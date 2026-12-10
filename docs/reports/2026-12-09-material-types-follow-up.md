@@ -112,6 +112,20 @@ Each was checked against the code and was real; each is fixed with a test.
 - 4879003447: Fixed: the SQL side now uses `upper(btrim(regexp_replace(code, '[\s._-]+', '_', 'g'), '_'))`, the same rule as `normalize_code`; stored codes are not changed. Regression cases: `PA6.CF`, `ABS--GF`, `_EDGE_`, `X_-_Y`.
 - 4879003462: Fixed: the open/reset effect now clears `customSku`; a failed submit does not reset it, so the user can correct it. Test: "clears a typed SKU when the form is opened again".
 
+## CodeRabbit review on 5558129 (ran, 2 findings)
+
+Review 6288216278: 2 inline findings on the SKU preview in the Create
+Material form. Both real, both fixed. The preview now comes from
+`frontend/src/components/materialSku.js`, which follows `material_sku()`:
+process normalized like a code with FDM as fallback, the shorter format past
+50 characters, and a prompt for the shop's own SKU when neither fits.
+Frontend `src/components`: 59 files, 469 tests passed.
+
+### Review-thread replies (drafts for the owner)
+
+- 4879172222: Fixed: the preview normalizes the process the same way as the server (collapse repeated underscores, trim edge underscores, FDM when empty), so `_FDM_` shows `MAT-FDM-…`. Test: "shows the default the server will use".
+- 4879172230: Fixed: the preview applies the same 50-character fallback to `MAT-{type}-{color}`, and when neither fits the help text asks for the shop's own SKU instead of showing one. Same test covers the 30/14 and 40/20 cases.
+
 ## Not verified
 
 - Not checked in a browser; the dialog style is asserted by class in tests.

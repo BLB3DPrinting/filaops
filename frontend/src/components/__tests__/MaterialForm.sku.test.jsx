@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import MaterialForm from '../MaterialForm'
+import { defaultMaterialSku } from '../materialSku'
 
 const types = { materials: [{ code: 'RES_STD', name: 'Resin Std', process_type: 'RESIN', base_material: 'RESIN' }] }
 const colors = { colors: [{ code: 'GRY', name: 'Gray' }] }
@@ -51,5 +52,15 @@ describe('MaterialForm SKU', () => {
     rerender(<MaterialForm isOpen onClose={() => {}} onSuccess={() => {}} />)
     await screen.findByRole('option', { name: /Resin Std/ })
     expect(screen.getByLabelText('SKU')).toHaveValue('')
+  })
+
+  it('shows the default the server will use', () => {
+    expect(defaultMaterialSku('_fdm_', 'PLA', 'BLK')).toBe('MAT-FDM-PLA-BLK')
+    expect(defaultMaterialSku('', 'PLA', 'BLK')).toBe('MAT-FDM-PLA-BLK')
+    expect(defaultMaterialSku('resin--std', 'R', 'G')).toBe('MAT-RESIN_STD-R-G')
+    const type30 = 'T'.repeat(30)
+    const color14 = 'C'.repeat(14)
+    expect(defaultMaterialSku('FDM', type30, color14)).toBe(`MAT-${type30}-${color14}`)
+    expect(defaultMaterialSku('FDM', 'T'.repeat(40), 'C'.repeat(20))).toBe('')
   })
 })
