@@ -110,7 +110,8 @@ inline comments, none outside the diff. All 7 are applied in the next commit.
 
 8. Database health before an upgrade (plan, around line 234): Applied. If
    the database is still unhealthy after step 6 in upgrade or repair mode,
-   the run aborts, so nothing is migrated without a backup.
+   the run aborts. (Round 3 extended the backup to repair mode and adoption,
+   so every run that migrates existing data backs up first.)
 9. Image digests after uninstall (plan, around line 306): Applied. Each
    successful run records the digests and the PRO version in `install.json`.
    The backup manifest reads them from there, not from running containers.
@@ -128,3 +129,15 @@ inline comments, none outside the diff. All 7 are applied in the next commit.
     install ran on placeholder defaults, the installer signs in with them and
     sets a new generated password inside the database. It generates a new
     SECRET_KEY, and puts the old password back if a later step fails.
+
+### Third review (on 2d29cbd): 3 findings (2 major, 1 minor), all applied
+
+14. Repair mode could migrate without a backup (report, around line 111):
+    Applied. Step 7 now backs up whenever the database exists, in upgrade,
+    repair or adoption. Reply 8 is corrected to match.
+15. Adoption backup before migration (plan, line 435): Applied. Adoption
+    takes a full backup set before starting the installer stack. On failure
+    it restores that backup before restarting the old stack.
+16. `DB_PASSWORD` judged with the whole `.env` (plan, around line 423):
+    Applied. `DB_PASSWORD` and `SECRET_KEY` are now each decided on their
+    own.

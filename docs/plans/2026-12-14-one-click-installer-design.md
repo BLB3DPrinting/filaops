@@ -233,8 +233,11 @@ missing. This is how upgrade, repair and resume after reboot all work.
                    (pg_isready), up to 2 min. Still unhealthy in upgrade or
                    repair mode -> stop the database and abort. Nothing is
                    migrated without a backup.
-7. Backup          mode = upgrade -> full backup set (3.6) from the database
-                   step 6 proved healthy. The condition is "the database
+7. Backup          the database exists (upgrade, repair or adoption) ->
+                   full backup set (3.6) from the database step 6 proved
+                   healthy. Every run that starts `migrate` against existing
+                   data backs up first, because a repair can still apply
+                   pending PRO migrations. The condition is "the database
                    answers", not "a container exists": after an uninstall the
                    container is gone but the volume and data remain.
                    Backup fails -> abort; nothing has been migrated yet
@@ -258,8 +261,8 @@ missing. This is how upgrade, repair and resume after reboot all work.
 
 - **upgrade**: the installed version is older than the installer. Steps 5 to
   8 do the upgrade.
-- **repair**: the same version. Step 7 is skipped, and step 8 recreates the
-  containers.
+- **repair**: the same version. Step 7 still backs up, because step 8 can
+  apply pending PRO migrations. Step 8 recreates the containers.
 - **downgrade**: the installed version is newer. The installer refuses and
   links to `docs/ROLLBACK.md`. A downgrade would hit the "migration mismatch"
   stop in `docker-migrate.sh` anyway.
@@ -418,25 +421,31 @@ nothing until the user picks one:
      free, and nothing can write new uploads while the copy runs. The old
      app stays stopped through cutover.
   2. **Works out the database credentials.**
-     - The old folder's `.env` has real values: they are copied into
-       `filaops.env`.
-     - There is no `.env`, or it holds placeholders (`changeme`,
-       `change-in-production`): the old install ran on the compose
-       defaults. The installer starts only the database with those
-       defaults and confirms it can sign in. It then sets a newly generated
-       password **inside the database** (`ALTER USER ... PASSWORD`) and writes
-       that password to `filaops.env`.
-     - It generates a new `SECRET_KEY`. The only cost is that open sessions
-       must log in again.
+     - `DB_PASSWORD` is decided on its own. If the old `.env` sets it to a
+       real value, that value is used. If it is missing or a placeholder
+       (`changeme`), the old install ran on the compose default, and that is
+       used.
+     - The installer starts only the database and confirms it can sign in
+       with that password.
+     - If the password was a placeholder, the installer sets a newly
+       generated one **inside the database** (`ALTER USER ... PASSWORD`).
+     - The password that works is written to `filaops.env`.
+     - `SECRET_KEY` is handled separately. A real value is kept. A missing or
+       placeholder value is replaced with a generated one, and the only cost
+       is that open sessions must log in again.
+     - Other real settings in the old `.env` are copied across.
      - Neither works: the installer stops and changes nothing.
   3. Copies its `uploads\` folder into `%ProgramData%\FilaOps\uploads\`.
   4. Checks the copy file by file (count, size and SHA-256 against the
      source) before the new mount is used.
-  5. Starts the installer stack.
+  5. Takes a full backup set (3.6) of the adopted database, config volume
+     and copied uploads, **before any migration runs**.
+  6. Starts the installer stack. Its `migrate` may move the schema forward.
 
-  If any step fails, the installer stops. If it already changed the database
-  password, it puts the old one back, then restarts the old stack so the shop
-  is no worse off. The old folder is left in place, and the user removes it
+  If any step fails, the installer stops. If migrations already ran, it
+  restores the step 5 backup, so the schema matches the old version again.
+  If it changed the database password, it puts the old one back. It then
+  restarts the old stack, so the shop is no worse off. The old folder is left in place, and the user removes it
   later. Without the uploads, database records would point at files the new
   mount cannot see.
 - **cancel.**
