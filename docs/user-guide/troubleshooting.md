@@ -80,7 +80,7 @@ If `status` is `"degraded"`, the database connection failed — `database_connec
 | Check | Fix |
 |-------|-----|
 | Email, not username | FilaOps uses your **email address** as the login identifier, not a username. |
-| Wrong password | Click **Forgot Password** on the login page, or ask an admin to reset it from **Admin > Team Members**. |
+| Wrong password | Click **Forgot Password** on the login page, or ask an admin to reset it from **Admin > Team Members**. If you are the only administrator, see [Locked out of the admin account](#locked-out-of-the-admin-account). |
 | Account inactive | Your account status may be `inactive` or `suspended`. Check with an administrator. |
 | Cookies blocked | FilaOps stores session tokens in httpOnly cookies. Make sure your browser allows cookies from the FilaOps domain. |
 | Rate limit hit | The login endpoint allows 5 attempts per minute per IP. Wait 60 seconds and try again. |
@@ -132,7 +132,11 @@ Customer accounts are not listed on Team Members, so an administrator cannot res
 
 ### Locked out of the admin account
 
-If no administrator can log in and the setup wizard does not appear (because users already exist in the database), see the [First-Run Setup Guide](../FIRST-RUN-SETUP.md#resetting-admin-credentials) for recovery options, including a direct database reset for Docker and manual installs.
+If no administrator can log in and the setup wizard does not appear (because users already exist in the database), there are two ways back in.
+
+**By email.** This works when email is configured: `SMTP_USER` and `SMTP_PASSWORD` are set and `ADMIN_APPROVAL_EMAIL` is an inbox you can read (see [Email Configuration](../EMAIL_CONFIGURATION.md)). Click **Forgot Password** and enter your admin email. The approval request goes to `ADMIN_APPROVAL_EMAIL`, and its **Approve Reset** link works without logging in. After you approve, the reset link is sent to your account's email address. If email was not configured, you can set it up now: change `.env`, run `docker compose up -d`, then request the reset again.
+
+**In the database.** Generate a new password hash and write it to your user row with `psql`. The [First-Run Setup Guide](../FIRST-RUN-SETUP.md#option-2-reset-via-psql-when-locked-out) has the exact commands for Docker and manual installs.
 
 ---
 
