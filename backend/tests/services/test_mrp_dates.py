@@ -29,6 +29,21 @@ from app.services.mrp import MRPService
 TODAY = date.today()
 
 
+class _FixedDate(date):
+    """date whose today() is TODAY, so a run across midnight can't split
+    the test's clock from the service's."""
+
+    @classmethod
+    def today(cls):
+        return TODAY
+
+
+@pytest.fixture(autouse=True)
+def _frozen_today():
+    with patch("app.services.mrp.date", _FixedDate):
+        yield
+
+
 def _uid():
     return uuid.uuid4().hex[:8]
 
@@ -206,6 +221,20 @@ class TestDueDateFromDemand:
 
         assert order.due_date == TODAY + timedelta(days=30)
 
+    def test_finished_in_progress_order_does_not_pull_the_date_in(self, db, kit):
+        """An in-progress WO with nothing left to make adds no dated demand."""
+        fg, part = kit()
+        done = _wo(db, fg, due=TODAY + timedelta(days=10))
+        done.status = "in_progress"
+        done.quantity_completed = done.quantity_ordered
+        _wo(db, fg, due=TODAY + timedelta(days=30))
+        db.flush()
+
+        order = _planned(db, _run(db, include_sales_orders=False), part)
+
+        assert order.due_date == TODAY + timedelta(days=30)
+        assert order.quantity == Decimal("1")
+
     def test_demand_inside_lead_time_keeps_existing_clamp(self, db, kit):
         fg, part = kit(component_lead=10)
         _wo(db, fg, due=TODAY + timedelta(days=4))
@@ -250,10 +279,10 @@ class TestLeadTimeChain:
 
 def _old_rule_dates(lead_time_days):
     """The date rule in mrp.generate_planned_orders before demand dates were used, verbatim."""
-    due_date = date.today() + timedelta(days=14)  # Default 2 weeks
+    due_date = TODAY + timedelta(days=14)  # Default 2 weeks
     lead_time = lead_time_days or 7
     start_date = due_date - timedelta(days=lead_time)
-    today = date.today()
+    today = TODAY
     if start_date < today:
         start_date = today
         if due_date < start_date + timedelta(days=lead_time):
@@ -285,4 +314,4 @@ class TestRegressionNoDatedDemand:
     @pytest.mark.parametrize("lead", [None, 0, 3, 7, 14, 20])
     def test_e_date_rule_matches_old_rule_for_any_lead_time(self, lead):
         lead_time = lead or mrp_dates.DEFAULT_LEAD_TIME_DAYS
-        assert mrp_dates.planned_order_dates(None, lead_time, date.today()) == _old_rule_dates(lead)
+        assert mrp_dates.planned_order_dates(None, lead_time, TODAY) == _old_rule_dates(lead)

@@ -219,7 +219,11 @@ class MRPService:
                     source_demand_id=int(po.id),
                     due_date=po.due_date if po.due_date else date.today()
                 )
-                mrp_dates.merge_requirements(all_requirements, requirements, po.due_date)
+                # A finished order (nothing left to make) has no dated demand.
+                remaining = po.quantity_ordered - po.quantity_completed
+                mrp_dates.merge_requirements(
+                    all_requirements, requirements, po.due_date if remaining > 0 else None
+                )
 
             # Step 3a: Include Sales Orders as demand (if feature enabled)
             # This also includes shipping materials (packaging) from BOMs
