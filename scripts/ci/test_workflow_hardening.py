@@ -39,6 +39,18 @@ class WorkflowHardeningTests(unittest.TestCase):
         self.assertIn("core-dependency-audit:", content)
         self.assertIn("check_audit_severity.py", content)
 
+    def test_blocked_strings_gate_is_wired_into_core_ci(self) -> None:
+        circleci = (ROOT / ".circleci" / "config.yml").read_text(encoding="utf-8")
+        actions = (WORKFLOWS / "core-ci.yml").read_text(encoding="utf-8")
+        for name, content in (("circleci", circleci), ("core-ci.yml", actions)):
+            self.assertIn("core-blocked-strings:", content, name)
+            self.assertIn('check-blocked-strings.sh --patterns "$list" origin/main', content, name)
+            self.assertIn('check-blocked-strings.sh --patterns "$list" --all', content, name)
+            self.assertIn("scripts.ci.test_check_blocked_strings", content, name)
+        self.assertIn("context: blocked-strings", circleci)
+        # The list must never be committed.
+        self.assertEqual([], list((ROOT / "scripts" / "ci").glob("*blocked*.txt")))
+
     def test_pro_guard_fetches_and_compares_the_event_base(self) -> None:
         content = (WORKFLOWS / "pro-guard.yml").read_text(encoding="utf-8")
         self.assertRegex(content, r"(?m)^\s+fetch-depth:\s*0\s*$")

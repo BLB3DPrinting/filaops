@@ -141,7 +141,7 @@ jobs:
       - checkout
       - run:
           name: Test repository hardening
-          command: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity -v
+          command: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_blocked_strings -v
 
   # Dependency audit gate: high/critical findings block; unclassified findings
   # fail closed rather than being silently ignored.
@@ -216,6 +216,33 @@ jobs:
               exit 1
             fi
             echo "No PRO code detected; public Core repo is clean."
+
+  # Blocked-strings gate: changed files under backend/, frontend/, install/
+  # and scripts/ must not contain any string on the maintainers' list. The
+  # list is kept out of this public repository: it comes base64-encoded in
+  # BLOCKED_STRINGS_B64 from the CircleCI context named blocked-strings, and
+  # is never printed. On main the job scans the whole tree.
+  core-blocked-strings:
+    executor: python-311
+    steps:
+      - checkout
+      - fetch_main
+      - run:
+          name: Check changed files for blocked strings
+          command: |
+            set -euo pipefail
+            if [ -z "${BLOCKED_STRINGS_B64:-}" ]; then
+              echo "BLOCKED_STRINGS_B64 is not set. It belongs in the CircleCI context named blocked-strings."
+              exit 1
+            fi
+            list="$(mktemp)"
+            trap 'rm -f "$list"' EXIT
+            printf '%s' "$BLOCKED_STRINGS_B64" | base64 --decode > "$list"
+            if [ "${CIRCLE_BRANCH:-}" = "main" ]; then
+              bash scripts/ci/check-blocked-strings.sh --patterns "$list" --all
+            else
+              bash scripts/ci/check-blocked-strings.sh --patterns "$list" origin/main
+            fi
 
   core-backend-static:
     executor: python-311
@@ -417,6 +444,13 @@ workflows:
       - core-version-parity
       - core-diff
       - core-pro-guard
+      # Holds the list, so like codeql-upload it is not scheduled for a pull
+      # request from a fork, which CircleCI builds on a branch named pull/<n>.
+      - core-blocked-strings:
+          context: blocked-strings
+          filters:
+            branches:
+              ignore: /^pull\/[0-9]+$/
       - core-backend-static
       - core-backend-tests:
           requires:
