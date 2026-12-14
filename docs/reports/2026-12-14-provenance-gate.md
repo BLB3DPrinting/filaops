@@ -14,9 +14,9 @@ Nothing in the product changes.
 
 | File | Change |
 | --- | --- |
-| `scripts/ci/check-provenance.sh` | New. Scans files changed in `BASE...HEAD` (default `origin/main`), or every tracked file with `--all`. Checks path and contents, case-insensitive fixed strings. Exit 0 clean, 1 match, 2 could not run (git error, missing or empty pattern file, unreadable file). Prints file and line number, not the matched text. |
+| `scripts/ci/check-provenance.sh` | New. Scans files changed in `BASE...HEAD` (default `origin/main`), or every tracked file with `--all`. Checks path and contents, case-insensitive fixed strings. Exit 0 clean, 1 match, 2 could not run (git error, missing, empty or unreadable pattern file, a selected file missing or unreadable). Prints file and line number, not the matched text. |
 | `scripts/ci/provenance-patterns.txt` | New. The six strings of rule 2 (the rule lists the fork name in two cases; matching ignores case, so one line covers both). The gate skips this file. |
-| `scripts/ci/test_check_provenance.py` | New. 12 tests in a throwaway git repo: clean pass, every string in every scanned directory, case, path names, out-of-scope paths (`docs/kickoffs/`, `docs/reports/`, root), the pattern file skipped, deletions, `--all`, bad base and missing pattern file fail closed, and this repository is clean. It reads the strings from the pattern file, so it holds none itself. |
+| `scripts/ci/test_check_provenance.py` | New. 14 tests in a throwaway git repo: clean pass, every string in every scanned directory, case, path names, out-of-scope paths (`docs/kickoffs/`, `docs/reports/`, root), the pattern file skipped, deletions, `--all`, and fail-closed cases (bad base, missing pattern file, pattern file with only comments, selected file missing from the working tree), plus this repository is clean. It reads the strings from the pattern file, so it holds none itself. |
 | `.circleci/config.yml` | New `core-provenance` job in the `core-ci` workflow; `core-guardrails` also runs the new tests. |
 | `.github/workflows/core-ci.yml` | Same job and test, mirrored for when Actions is back. |
 | `scripts/ci/test_workflow_hardening.py` | New test that both CI configs run the gate and its tests. |
@@ -34,11 +34,29 @@ Decisions made in this session (OWNER-UNCONFIRMED):
 
 ## Local checks
 
-- `python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_provenance`: 35 tests, OK.
+- `python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_provenance`: 37 tests, OK (after the review fixes).
 - `bash scripts/ci/check-provenance.sh --all`: clean, 1,256 files in scope.
 - An early draft of the script named the plan in its own header comment, and
   the repository-clean test caught it; the header was reworded.
 - YAML of both CI files parses; `git diff --check` clean.
+
+## Review findings
+
+CodeRabbit ran on cfa81e1: 2 findings (both Minor, inline; the review body
+holds no outside-diff findings). Both applied in the follow-up commit.
+
+1. `check-provenance.sh` line 68, a tracked file selected by `--all` but
+   missing from the working tree was counted and could report clean. Now exit
+   2. Test: `test_selected_file_missing_from_worktree_fails_closed`.
+   Draft reply: "Applied: a selected file that is missing or not a regular
+   file now exits 2; committed deletions are still excluded by
+   `--diff-filter`. Covered by a new test."
+2. `check-provenance.sh` line 34, `|| true` on the pattern pipeline could
+   accept a partial list. Replaced with one `awk` that succeeds on empty
+   output and exits 2 on a read error; the empty-list check stays. Test:
+   `test_pattern_file_with_only_comments_fails_closed`.
+   Draft reply: "Applied: the filter is a single awk with no error
+   suppression; a read error exits 2 and the empty-list check is kept."
 
 ## For the owner
 

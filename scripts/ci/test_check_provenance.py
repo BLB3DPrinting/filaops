@@ -126,6 +126,18 @@ class ProvenanceGateTests(unittest.TestCase):
     def test_bad_base_fails_closed(self) -> None:
         self.assertEqual(2, self.run_gate("no-such-ref").returncode)
 
+    def test_selected_file_missing_from_worktree_fails_closed(self) -> None:
+        self.git("checkout", "-q", "main")
+        self.write("backend/old.py", f"{self.patterns[0]}\n")
+        self.commit("old hit on main")
+        (self.tmp / "backend/old.py").unlink()
+        result = self.run_gate("--all")
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+
+    def test_pattern_file_with_only_comments_fails_closed(self) -> None:
+        (self.tmp / "scripts/ci/provenance-patterns.txt").write_text("# none\n\n", encoding="utf-8")
+        self.assertEqual(2, self.run_gate().returncode)
+
     def test_missing_pattern_file_fails_closed(self) -> None:
         (self.tmp / "scripts/ci/provenance-patterns.txt").unlink()
         self.assertEqual(2, self.run_gate().returncode)

@@ -31,7 +31,11 @@ patterns="$(mktemp)"
 files="$(mktemp)"
 trap 'rm -f "$patterns" "$files"' EXIT
 
-grep -v -E '^[[:space:]]*(#|$)' "$PATTERN_FILE" | sed -e 's/[[:space:]]*$//' > "$patterns" || true
+# awk succeeds on empty output, so any failure here is a real read error.
+if ! awk '!/^[[:space:]]*(#|$)/ { sub(/[[:space:]]+$/, ""); print }' "$PATTERN_FILE" > "$patterns"; then
+  echo "provenance: could not read pattern file $PATTERN_FILE" >&2
+  exit 2
+fi
 if [ ! -s "$patterns" ]; then
   echo "provenance: pattern file $PATTERN_FILE holds no patterns" >&2
   exit 2
@@ -77,6 +81,11 @@ while IFS= read -r -d '' path; do
       echo "provenance: could not read $path" >&2
       exit 2
     fi
+  else
+    # A selected file that is missing or not a regular file can't be scanned,
+    # and a skip would read as clean. Committed deletions never get here.
+    echo "provenance: cannot scan $path (missing from the working tree or not a regular file)" >&2
+    exit 2
   fi
 done < "$files"
 
