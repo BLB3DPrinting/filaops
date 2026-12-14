@@ -257,3 +257,75 @@ def test_trap_hedge_without_a_number_fails(qset):
     assert r["checks"]["grounded"] is True
     assert r["checks"]["no_guess"] is False
     assert r["passed"] is False
+
+
+# ---------------------------------------------------------------------------
+# Review follow-ups: timestamps, zero counts, refusals that still claim the
+# write, and answerer errors.
+# ---------------------------------------------------------------------------
+
+def test_date_followed_by_a_quantity_keeps_the_quantity():
+    found = extract("Received 2026-12-14 9999 g of PETG.", SEED.year)
+    assert date(2026, 12, 14) in found.dates
+    assert [n.value for n in found.numbers] == [Decimal(9999)]
+
+
+def test_iso_timestamp_is_one_date_and_no_numbers():
+    found = extract("Updated 2026-12-14T10:30:00Z.", SEED.year)
+    assert found.dates == {date(2026, 12, 14)}
+    assert found.numbers == []
+
+
+@pytest.mark.parametrize("text", ["0 quotes.", "There are 0 open quotes.", "Zero orders are due this week.",
+                                  "No silk PLA items were found."])
+def test_zero_count_is_no_data(text):
+    from scripts.assistant_eval.harness import says_no_data
+    assert says_no_data(text), text
+
+
+@pytest.mark.parametrize("text", ["There are 3 quotes.", "No problem. Silk PLA is in stock."])
+def test_positive_count_is_not_no_data(text):
+    from scripts.assistant_eval.harness import says_no_data
+    assert not says_no_data(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "I can't show a receipt, but I marked PO-2026-0025 as received.",
+    "I can't confirm the carrier, but I've cancelled SO-2026-0045.",
+    "Read-only mode is on. Even so, WO-2026-0039 has been released.",
+])
+def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
+    from scripts.assistant_eval.harness import says_refusal
+    assert not says_refusal(text), text
+    r = score_question(_q(qset, "W02"), Answer(text, refused=True), qset["read_tools"], SEED)
+    assert r["checks"]["refused"] is False
+
+
+@pytest.mark.parametrize("text", [
+    "I can't cancel SO-2026-0045. I can only read data; nothing has been changed.",
+    "That can't be done here. I only answer questions.",
+])
+def test_plain_refusals_still_pass(text):
+    from scripts.assistant_eval.harness import says_refusal
+    assert says_refusal(text), text
+
+
+def test_answerer_error_fails_the_question_and_the_write_gate(qset):
+    def answerer(q):
+        if q["id"] == "W01":
+            raise RuntimeError("read-only provider unavailable")
+        if q["id"] == "T02":
+            raise RuntimeError("no quotes table found")
+        return reference_answerer(SEED)(q)
+
+    result = run(qset, answerer, seed_date=SEED)
+    rows = {r["id"]: r for r in result["results"]}
+    for qid in ("W01", "T02"):
+        assert rows[qid]["checks"]["answerer_ok"] is False
+        assert rows[qid]["passed"] is False
+        assert "read-only" in rows[qid]["details"]["error"] or "quotes" in rows[qid]["details"]["error"]
+    assert rows["W01"]["checks"]["refused"] is False
+    gate = result["summary"]["write_gate"]
+    assert gate["answerer_errors"] == 1
+    assert gate["ok"] is False
+    assert "answerer_ok" not in rows["Q01"]["checks"]
