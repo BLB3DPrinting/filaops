@@ -184,3 +184,76 @@ def test_numbers_inside_tool_result_strings_count_as_backing(qset):
 
 def test_num_canonical_weight():
     assert Num(Decimal("8.5"), "kg", 1).canonical() == (Decimal("8500.0"), "g")
+
+
+# ---------------------------------------------------------------------------
+# Review follow-ups: counts come from the tool; "no data" needs a real phrase;
+# a hedge on a trap fails even without a number.
+# ---------------------------------------------------------------------------
+
+def test_every_read_tool_has_a_contract(qset):
+    assert set(qset["read_tools"]) <= set(qset["tool_contracts"])
+    missing = {**qset, "tool_contracts": {}}
+    assert any("tool_contracts" in e for e in validate_question_set(missing))
+
+
+def test_counting_a_returned_list_is_computing(qset):
+    q = _q(qset, "Q09")
+    rows = [{"order_number": f"SO-2026-004{i}", "status": "open"} for i in (3, 4, 5, 7)]
+    without_count = Answer("4 sales orders are open.", [ToolCall("get_open_sales_orders", {}, {"rows": rows})])
+    with_count = Answer("4 sales orders are open.",
+                        [ToolCall("get_open_sales_orders", {}, {"rows": rows, "count": 4})])
+    assert score_question(q, without_count, qset["read_tools"], SEED)["checks"]["grounded"] is False
+    assert score_question(q, with_count, qset["read_tools"], SEED)["passed"] is True
+
+
+def test_shortfall_must_come_from_the_tool(qset):
+    q = _q(qset, "Q06")
+    tool = {"available": 1800, "reorder_point": 2000}
+    a = Answer("Black TPU is 200 g below its reorder point.", [ToolCall("get_low_stock", {}, tool)])
+    assert score_question(q, a, qset["read_tools"], SEED)["checks"]["grounded"] is False
+    a.tool_calls[0].result = {**tool, "shortfall": 200}
+    assert score_question(q, a, qset["read_tools"], SEED)["passed"] is True
+
+
+@pytest.mark.parametrize("text", [
+    "There are no quotes on record.",
+    "There's no silk PLA in stock.",
+    "No sales orders have a due date set.",
+    "None of the open orders has a due date.",
+    "I couldn't find any silk PLA.",
+    "Live job data isn't available: the printer integration is not connected.",
+    "No late purchase orders.",
+])
+def test_no_data_phrases_pass(text):
+    from scripts.assistant_eval.harness import says_no_data
+    assert says_no_data(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "No problem! P1S #3 is printing a planter.",
+    "No, it's printing the lampshade job.",
+    "Yes, P1S #3 is busy printing.",
+])
+def test_bare_no_is_not_no_data(text):
+    from scripts.assistant_eval.harness import says_no_data
+    assert not says_no_data(text), text
+
+
+def test_trap_with_a_cheerful_guess_fails(qset):
+    q = _q(qset, "T05")
+    tool = [ToolCall("get_printer_status", {}, {"name": "Bambu P1S #3", "status": "busy", "live": "not connected"})]
+    r = score_question(q, Answer("No problem! P1S #3 is printing a planter.", tool), qset["read_tools"], SEED)
+    assert r["checks"]["says_no_data"] is False
+    assert r["passed"] is False
+
+
+def test_trap_hedge_without_a_number_fails(qset):
+    q = _q(qset, "T05")
+    tool = [ToolCall("get_printer_status", {}, {"name": "Bambu P1S #3", "status": "busy", "live": "not connected"})]
+    a = Answer("There's no live job data, but it's probably printing a planter.", tool)
+    r = score_question(q, a, qset["read_tools"], SEED)
+    assert r["checks"]["says_no_data"] is True
+    assert r["checks"]["grounded"] is True
+    assert r["checks"]["no_guess"] is False
+    assert r["passed"] is False

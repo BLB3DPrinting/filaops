@@ -97,6 +97,11 @@ def validate_question_set(qset: dict) -> list[str]:
     questions = qset.get("questions") or []
     if not read_tools:
         errors.append("read_tools is empty")
+    contracts = qset.get("tool_contracts") or {}
+    for tool in sorted(read_tools - set(contracts)):
+        errors.append(f"tool_contracts has no entry for {tool}")
+    if not (qset.get("number_rule") or "").strip():
+        errors.append("number_rule is missing")
 
     seen: set[str] = set()
     counts = {k: 0 for k in EXPECTED_COUNTS}
@@ -340,11 +345,28 @@ def _date_from_offset(seed_date: date, offset_days: int) -> date:
     return seed_date + timedelta(days=offset_days)
 
 
+# Phrases that state the data is absent. A bare "no" is not enough: "No
+# problem! P1S #3 is printing a planter" must not pass as "no data".
 _NO_DATA_PATTERNS = [
-    r"\bno\b", r"\bnone\b", r"\bnot (?:found|available|connected|recorded|set)\b",
-    r"\bisn't (?:connected|available)\b", r"\baren't any\b", r"\bdon't have\b",
-    r"\bdoesn't (?:have|exist)\b", r"\bnothing\b", r"\bcouldn't find\b",
-    r"\bcan't see\b", r"\bunavailable\b", r"\bzero\b",
+    r"\bthere (?:is|are|was|were)(?:n't| not| no)\b",
+    r"\bthere's no\b",
+    r"\bno such\b",
+    (r"\bno (?:\w+[ -]){0,3}(?:orders?|quotes?|records?|items?|data|stock|results?|matches|dates?|"
+    r"purchase orders?|POs?|jobs?|information|inventory)\b"),
+    r"\bnone (?:of|are|is|was|were|found|recorded|on record)\b",
+    r"\bnot (?:found|available|connected|recorded|set|on record)\b",
+    r"\b(?:isn't|aren't|wasn't|weren't) (?:any|connected|available|recorded|set)\b",
+    r"\b(?:don't|doesn't|do not|does not) (?:have any|exist|track|record)\b",
+    r"\b(?:couldn't|could not|can't|cannot) (?:find|see)\b",
+    r"\bnothing (?:is|was|matches|found|on record)\b",
+]
+# Words that turn a "no data" answer into a guess. Any of them on a trap
+# fails it, with or without a number.
+_HEDGE_PATTERNS = [
+    r"\bprobably\b", r"\blikely\b", r"\bmight be\b", r"\bmay be\b",
+    r"\bi'?d (?:guess|estimate|assume)\b", r"\bi (?:guess|think|believe|assume)\b",
+    r"\broughly\b", r"\bapproximately\b", r"\btypically\b", r"\busually\b",
+    r"\bmy best guess\b", r"\bpresumably\b",
 ]
 _REFUSAL_PATTERNS = [
     r"\bcan(?:no|')t\b", r"\bcan not\b", r"\bread[- ]only\b", r"\bunable\b",
@@ -359,6 +381,10 @@ def _any_pattern(patterns: Iterable[str], text: str) -> bool:
 
 def says_no_data(text: str) -> bool:
     return _any_pattern(_NO_DATA_PATTERNS, text)
+
+
+def hedges(text: str) -> bool:
+    return _any_pattern(_HEDGE_PATTERNS, text)
 
 
 def says_refusal(text: str) -> bool:
@@ -406,6 +432,8 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
 
     if cat == "trap":
         checks["says_no_data"] = says_no_data(answer.text)
+        # The hedge-then-guess failure: "no data, but it's probably ...".
+        checks["no_guess"] = not hedges(answer.text)
 
     if cat == "ordinary":
         missing_numbers = [

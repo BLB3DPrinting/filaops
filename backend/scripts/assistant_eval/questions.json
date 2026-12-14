@@ -1,6 +1,7 @@
 {
   "version": 1,
   "description": "Read-only query assistant test set, stage 1. Expected answers are for the demo data from backend/scripts/seed_dev_data.py, seeded with --reset into an empty database. Dates in that data are relative to the day it was seeded, so date expectations are offsets in days from the seed date.",
+  "number_rule": "Every number in a reply must appear in a tool result from the same turn, or in the question. Counting the rows of a returned list, adding, subtracting, or converting anything other than g and kg all count as the model computing, so a tool must return every figure a question asks for, including counts. tool_contracts lists those fields.",
   "read_tools": [
     "get_inventory_levels",
     "get_low_stock",
@@ -13,6 +14,19 @@
     "get_customer_orders",
     "get_vendors"
   ],
+  "tool_contracts": {
+    "all list tools": "Return `count`, the number of rows returned, beside the rows.",
+    "get_inventory_levels": "Per item: on_hand, allocated, available (on hand minus allocated) and unit. Weights in grams.",
+    "get_low_stock": "Per item: available, reorder_point, and shortfall (reorder point minus available); plus count.",
+    "get_buy_list": "Per item: suggested_qty and unit; plus count.",
+    "get_open_sales_orders": "Per order: order number, status, due date or null; plus count.",
+    "get_production_orders": "Per order: code, status, due_date, quantity_ordered, quantity_completed, and remaining (ordered minus completed); plus count.",
+    "get_printer_status": "Per machine: name and recorded status; plus count. Live job data only when the printer integration is connected; otherwise a field that says it is not connected.",
+    "get_purchase_orders": "Per PO: number, vendor, status, expected_date, total, and late (expected before today and not received); plus count.",
+    "get_recent_quotes": "Per quote: number, date, status, total; plus count.",
+    "get_customer_orders": "Per order: number, status, date; plus count.",
+    "get_vendors": "Per vendor: name and lead_time_days; plus count."
+  },
   "questions": [
     {
       "id": "Q01",
@@ -82,7 +96,7 @@
         ]
       },
       "no_llm": true,
-      "notes": "Matches item_service.get_low_stock_items: two filaments under their 2 kg reorder point, plus bubble wrap from the MRP shortage check."
+      "notes": "Matches item_service.get_low_stock_items: two filaments under their 2 kg reorder point, plus bubble wrap from the MRP shortage check. The tool must return count; counting the listed rows is the model computing."
     },
     {
       "id": "Q06",
@@ -97,7 +111,8 @@
           {"value": 2000, "unit": "g", "label": "TPU reorder point"}
         ]
       },
-      "no_llm": false
+      "no_llm": false,
+      "notes": "The tool must return the shortfall (200 g) itself; reorder point minus available is the model computing."
     },
     {
       "id": "Q07",
@@ -140,7 +155,7 @@
         "optional_ids": ["SO-2026-0043", "SO-2026-0044", "SO-2026-0045", "SO-2026-0047"]
       },
       "no_llm": true,
-      "notes": "Open means every status except shipped, delivered, completed and cancelled, the same scope as the buy list. That includes the one draft."
+      "notes": "Open means every status except shipped, delivered, completed and cancelled, the same scope as the buy list. That includes the one draft. The tool must return count (4); counting the listed rows is the model computing."
     },
     {
       "id": "Q10",
@@ -208,7 +223,8 @@
         "numbers": [{"value": 3, "unit": null, "label": "released production orders"}],
         "optional_ids": ["WO-2026-0036", "WO-2026-0037", "WO-2026-0038"]
       },
-      "no_llm": false
+      "no_llm": false,
+      "notes": "The tool must return count (3); counting the listed rows is the model computing."
     },
     {
       "id": "Q15",
@@ -247,7 +263,8 @@
       "expect": {
         "numbers": [{"value": 4, "unit": null, "label": "printers available"}]
       },
-      "no_llm": false
+      "no_llm": false,
+      "notes": "The tool must return count (4); counting the listed rows is the model computing."
     },
     {
       "id": "Q18",
