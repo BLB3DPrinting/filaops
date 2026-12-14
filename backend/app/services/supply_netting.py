@@ -41,7 +41,9 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.inventory import Inventory
+from app.models.product import Product
 from app.models.purchase_order import PurchaseOrder, PurchaseOrderLine
+from app.services.line_units import open_po_quantity_in_stock_unit
 from app.services.open_supply import OpenProductionSupply, get_open_production_supply
 
 
@@ -125,6 +127,8 @@ def get_projected_available(db: Session, product_id: int) -> ProjectedAvailabili
         .all()
     )
 
+    # Line quantities are in the line's unit (5 KG); stock is in the stock unit (G).
+    stock_unit = db.query(Product.unit).filter(Product.id == product_id).scalar()
     details: List[IncomingSupplyDetail] = []
     for po, pol in po_rows:
         ordered = pol.quantity_ordered or Decimal("0")
@@ -135,7 +139,7 @@ def get_projected_available(db: Session, product_id: int) -> ProjectedAvailabili
         details.append(IncomingSupplyDetail(
             purchase_order_id=po.id,
             po_number=po.po_number,
-            quantity=remaining,
+            quantity=open_po_quantity_in_stock_unit(db, remaining, pol.purchase_unit, stock_unit),
             expected_date=po.expected_date,
             status=po.status,
         ))
@@ -231,6 +235,11 @@ def get_projected_available_bulk(
         .all()
     )
 
+    # Line quantities are in the line's unit (5 KG); stock is in the stock unit (G).
+    stock_units: Dict[int, Optional[str]] = dict(
+        db.query(Product.id, Product.unit).filter(Product.id.in_(product_ids)).all()
+    )
+
     # Group PO details by product_id
     po_details_map: Dict[int, List[IncomingSupplyDetail]] = {pid: [] for pid in product_ids}
     for po, pol in po_rows:
@@ -245,7 +254,7 @@ def get_projected_available_bulk(
         po_details_map[pid].append(IncomingSupplyDetail(
             purchase_order_id=po.id,
             po_number=po.po_number,
-            quantity=remaining,
+            quantity=open_po_quantity_in_stock_unit(db, remaining, pol.purchase_unit, stock_units.get(pid)),
             expected_date=po.expected_date,
             status=po.status,
         ))

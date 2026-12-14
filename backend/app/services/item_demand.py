@@ -14,6 +14,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.product import Product
+from app.services.line_units import open_po_quantity_in_stock_unit
 from app.models.bom import BOM, BOMLine
 from app.models.production_order import ProductionOrder
 from app.models.sales_order import SalesOrder
@@ -205,6 +206,8 @@ def get_incoming_supply(db: Session, product_id: int) -> List[IncomingDetail]:
 
     results = query.all()
 
+    # Line quantities are in the line's unit (5 KG); stock is in the stock unit (G).
+    stock_unit = db.query(Product.unit).filter(Product.id == product_id).scalar()
     incoming = []
     for pol, po in results:
         # Calculate remaining to receive
@@ -214,6 +217,7 @@ def get_incoming_supply(db: Session, product_id: int) -> List[IncomingDetail]:
 
         if remaining <= 0:
             continue  # Fully received
+        remaining = open_po_quantity_in_stock_unit(db, remaining, pol.purchase_unit, stock_unit)
 
         # Get vendor name
         vendor_name = None

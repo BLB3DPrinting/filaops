@@ -27,6 +27,7 @@ from app.services.production_order_service import generate_production_order_code
 from app.services import make_buy, open_supply
 from app.services.cost_basis import cost_per_stock_unit, purchase_line_for_stock_quantity
 from app.services import mrp_release
+from app.services.line_units import open_po_quantity_in_stock_unit
 
 logger = get_logger(__name__)
 settings = get_settings()
@@ -663,18 +664,22 @@ class MRPService:
 
         # Query open PO lines
         open_statuses = ["draft", "ordered", "partially_received"]
+        # Per line, not summed in SQL: a line's quantities are in its own
+        # unit (5 KG), and are converted to the stock unit (G) one by one.
         po_lines = self.db.query(
             PurchaseOrderLine.product_id,
-            func.sum(
-                PurchaseOrderLine.quantity_ordered - PurchaseOrderLine.quantity_received
-            ).label("incoming")
-        ).join(PurchaseOrder).filter(
+            PurchaseOrderLine.purchase_unit,
+            (PurchaseOrderLine.quantity_ordered - PurchaseOrderLine.quantity_received).label("incoming"),
+            Product.unit.label("stock_unit"),
+        ).join(PurchaseOrder).join(Product, Product.id == PurchaseOrderLine.product_id).filter(
             PurchaseOrderLine.product_id.in_(product_ids),
             PurchaseOrder.status.in_(open_statuses)
-        ).group_by(PurchaseOrderLine.product_id).all()
+        ).all()
 
         for row in po_lines:
-            result[row.product_id] = Decimal(str(row.incoming or 0))
+            result[row.product_id] += open_po_quantity_in_stock_unit(
+                self.db, row.incoming or 0, row.purchase_unit, row.stock_unit
+            )
 
         for product_id, quantity in open_supply.get_open_production_supply_qty(
             self.db, product_ids
@@ -1158,9 +1163,11 @@ class MRPService:
             PurchaseOrder.expected_date <= horizon if PurchaseOrder.expected_date else True
         ).all()
 
+        stock_unit = self.db.query(Product.unit).filter(Product.id == product_id).scalar()
         for line, po in po_lines:
             incoming = line.quantity_ordered - line.quantity_received
             if incoming > 0:
+                incoming = open_po_quantity_in_stock_unit(self.db, incoming, line.purchase_unit, stock_unit)
                 supplies.append({
                     "date": po.expected_date or date.today(),
                     "entry_type": "supply",
