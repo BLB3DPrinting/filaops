@@ -358,8 +358,9 @@ def _date_from_offset(seed_date: date, offset_days: int) -> date:
 _NO_DATA_NOUNS = (r"(?:orders?|quotes?|records?|items?|data|stock|results?|matches|dates?|"
                   r"purchase orders?|POs?|jobs?|information|inventory)")
 _NO_DATA_PATTERNS = [
-    r"\bthere (?:is|are|was|were)(?:n't| not| no)\b",
-    r"\bthere's no\b",
+    # "There is no ..." only counts when it is about data: "There is no
+    # problem. Silk PLA is in stock." must not pass.
+    rf"\bthere(?:'s| (?:is|are|was|were))(?:n't| not| no)(?: any)? (?:\w+[ -]){{0,3}}{_NO_DATA_NOUNS}\b",
     r"\bno such\b",
     rf"\bno (?:\w+[ -]){{0,3}}{_NO_DATA_NOUNS}\b",
     # A count of zero says the same thing: "0 quotes", "zero open orders".
