@@ -15,4 +15,5 @@
 ## Checklist
 - [ ] No secrets or business data committed
 - [ ] No PRO code in core changes
+- [ ] No code copied from outside sources
 - [ ] Tested on Windows (if backend/seed changes)
