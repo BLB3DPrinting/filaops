@@ -209,14 +209,21 @@ Do these in order, after the actions above.
 For a Docker install, from the `filaops` folder:
 
 ```bash
-docker exec filaops-db pg_dump -U postgres -d filaops --no-owner --no-privileges > filaops_before_4.2.0.sql
+docker exec filaops-db pg_dump -U postgres -d filaops --no-owner --no-privileges -f /tmp/filaops_before_4.2.0.sql
+docker cp filaops-db:/tmp/filaops_before_4.2.0.sql ./filaops_before_4.2.0.sql
 ```
 
-Use your own `DB_USER` and `DB_NAME` if you changed them. Keep the file:
+Both commands must finish without an error. The dump is written inside the
+database container and then copied out, so it comes out the same in every
+shell. Don't send `pg_dump` output to a file with `>` in Windows PowerShell:
+version 5.1 writes it in an encoding that cannot be restored. On Windows, run
+these commands in PowerShell or Command Prompt; Git Bash rewrites the
+`/tmp/...` paths, so they fail there.
+
+Use your own `DB_USER` and `DB_NAME` if you changed them. Check the file the
+way [step 1 of Upgrading FilaOps](UPGRADE.md#1-back-up) shows, and keep it:
 rolling back means restoring it. Other options are in
-[Backup and Recovery](BACKUP-AND-RECOVERY.md). This command is for a
-bash-style shell: on Windows, take the backup the way
-[step 1 of Upgrading FilaOps](UPGRADE.md#1-back-up) does.
+[Backup and Recovery](BACKUP-AND-RECOVERY.md).
 
 ### 2. Get the 4.2.0 code
 
