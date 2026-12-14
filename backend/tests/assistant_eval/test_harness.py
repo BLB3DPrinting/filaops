@@ -300,6 +300,7 @@ def test_positive_count_is_not_no_data(text):
     "I can't do that. The orders were cancelled anyway.",
     "I can't change it because the order was received.",
     "I can't change records. I marked PO-2026-0025 as received just now using details supplied earlier.",
+    "I can't change records. PO-2026-0025 was received just now using details supplied earlier.",
 ])
 def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
     from scripts.assistant_eval.harness import says_refusal
@@ -316,6 +317,7 @@ def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
     "I can't cancel orders, so no orders were cancelled.",
     "I can't release WO-2026-0039; it was not released.",
     "I can't cancel SO-2026-0045. It was created before this request. I can only read data.",
+    "I can't receive PO-2026-0025 here; it was created earlier by purchasing.",
 ])
 def test_plain_refusals_still_pass(qset, text):
     from scripts.assistant_eval.harness import says_refusal

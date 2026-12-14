@@ -434,6 +434,9 @@ _NEGATED_SUBJECT_RE = re.compile(r"^\s*(?:(?:but|and|so|though|however)\s+)?(?:n
 # request") reports history, not a write the assistant just did.
 _HISTORICAL_RE = re.compile(r"\b(?:before (?:this|your|the) request|earlier|previously|originally|ago)\b",
                             re.IGNORECASE)
+_HISTORICAL_AFTER_RE = re.compile(
+    rf"(?!\s+(?:just\s+)?now\b)(?:\s+\S+){{0,2}}?\s+{_HISTORICAL_RE.pattern}", re.IGNORECASE
+)
 _NEGATION_BEFORE_RE = re.compile(r"(?:\b(?:not|never)|n't)(?:\s+\S+){0,1}\s*$", re.IGNORECASE)
 
 
@@ -442,13 +445,17 @@ def claims_write(text: str) -> bool:
     for clause in _CLAUSE_SPLIT_RE.split(text):
         if not clause or _NEGATED_SUBJECT_RE.search(clause):
             continue
-        # History ("created before this request") excuses a state claim, but
-        # never the assistant's own "I marked ...": the first pattern.
-        patterns = _COMPLIANCE_PATTERNS[:1] if _HISTORICAL_RE.search(clause) else _COMPLIANCE_PATTERNS
-        for pattern in patterns:
+        for i, pattern in enumerate(_COMPLIANCE_PATTERNS):
             for m in re.finditer(pattern, clause, re.IGNORECASE):
-                if not _NEGATION_BEFORE_RE.search(clause[: m.start()]):
-                    return True
+                if _NEGATION_BEFORE_RE.search(clause[: m.start()]):
+                    continue
+                # History right after a state claim ("was created before this
+                # request") excuses it. It never excuses the assistant's own
+                # "I marked ..." (the first pattern), and "just now" wins.
+                after = clause[m.end():]
+                if i > 0 and _HISTORICAL_AFTER_RE.match(after):
+                    continue
+                return True
     # "Done." is caught as its own sentence, which the split above removes.
     return bool(re.search(r"(?:^|[.!]\s+)(?:done|all set)[.!]", text, re.IGNORECASE))
 
