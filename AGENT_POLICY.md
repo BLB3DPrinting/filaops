@@ -57,8 +57,10 @@ One front, one session, one branch. Every session follows these steps:
 3. **Finish.** The owner starts the commit, push, pull request and review loop
    (for Claude Code, by typing `/ship`). A session does not start that loop for
    itself, does not mark a pull request ready, and does not request a review.
-   Replies on review threads are the owner's to post: the session drafts each
-   one in its report.
+   Once the loop is running, the session posts its own reply on each review
+   thread: what it changed, or why it declined. It resolves each thread its
+   fix closed and leaves a declined thread open for the reviewer or the owner.
+   Its report lists the replies it posted.
 4. **Report.** Write the report in `docs/reports/`, committed with the work.
    It opens with the permission mode and ends with every status check by name
    and result.
