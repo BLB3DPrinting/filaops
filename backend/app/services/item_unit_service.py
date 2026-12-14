@@ -211,9 +211,17 @@ def require_purchase_size(
         purchase_uom=purchase,
     )
     try:
-        stock_units_per(db, probe, purchase)
+        size = stock_units_per(db, probe, purchase)
     except UnitConversionError as error:
         raise ItemUnitError(_no_size_message(db, product, stock, purchase)) from error
+    # The same rounding sync_purchase_factor stores with, so a size this lets
+    # through is one the item can hold.
+    if size.quantize(_FACTOR_PLACES, rounding=ROUND_HALF_UP) <= 0:
+        raise ItemUnitError(
+            f"One {tidy_unit_code(db, purchase)} is too small to record in {tidy_unit_code(db, stock)} "
+            f"for {getattr(product, 'sku', None) or 'this item'}: the purchase factor keeps six decimal places. "
+            f"Choose a larger purchase unit or a smaller stock unit."
+        )
 
 
 def follow_stock_unit(db: Session, product: Any, new_unit: str, item_type: Any = None) -> Optional[str]:

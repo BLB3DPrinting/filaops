@@ -220,3 +220,52 @@ class TestPurchaseUnitWithNoSize:
         db.refresh(screw)
         assert screw.purchase_uom == "EA"
         assert screw.name != "Renamed"
+
+
+class TestImportsSettleUnitsAsTheRowLeavesTheItem:
+    """Both imports read the row's item type and purchase unit before the units."""
+
+    @pytest.fixture
+    def cord(self, make_product):
+        return make_product(sku=_sku("ROW-CORD"), item_type="supply", unit="EA", purchase_uom="EA",
+                            purchase_factor=D("1"))
+
+    def test_product_import_buys_a_new_material_in_g_by_the_kg(self, db, cord):
+        result = data_import_service.import_products(
+            db, TestProductCsvImport.HEADER + f"{cord.sku},Cord,material,buy,G\n")
+        assert result["updated"] == 1, result["errors"]
+        db.refresh(cord)
+        assert (cord.item_type, cord.unit, cord.purchase_uom) == ("material", "G", "KG")
+        assert D(str(cord.purchase_factor)) == D("1000")
+
+    def test_item_import_buys_a_new_material_in_g_by_the_kg(self, db, cord):
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Type,Unit\n{cord.sku},Cord,material,G\n".encode(), update_existing=True
+        )
+        assert result["updated"] == 1, result["errors"]
+        db.refresh(cord)
+        assert (cord.item_type, cord.unit, cord.purchase_uom) == ("material", "G", "KG")
+        assert D(str(cord.purchase_factor)) == D("1000")
+
+    def test_item_import_checks_a_purchase_unit_sent_unchanged(self, db, cord):
+        # EA sent as the purchase unit stays EA: M stocked, EA bought, and no
+        # size for an EA in M, so the row is refused rather than turned into M/M.
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Unit,Purchase UOM\n{cord.sku},Renamed,M,EA\n".encode(),
+            update_existing=True,
+        )
+        assert result["skipped"] == 1
+        assert "one EA" in result["errors"][0]["error"]
+        db.refresh(cord)
+        assert (cord.unit, cord.purchase_uom, cord.name) == ("EA", "EA", cord.name)
+        assert cord.name != "Renamed"
+
+
+class TestASizeTooSmallToRecord:
+    def test_it_is_refused_before_anything_is_set(self, db, make_product, monkeypatch):
+        item = make_product(sku=_sku("TINY"), item_type="supply", unit="G", purchase_uom="G",
+                            purchase_factor=D("1"))
+        monkeypatch.setattr(units, "stock_units_per", lambda *args, **kwargs: D("1E-9"))
+        with pytest.raises(units.ItemUnitError, match="too small to record"):
+            units.require_purchase_size(db, item, unit="KG", purchase_uom="G")
+        assert (item.unit, item.purchase_uom) == ("G", "G")
