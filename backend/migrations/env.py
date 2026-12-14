@@ -17,6 +17,7 @@ sys.path.insert(0, str(backend_dir))
 
 # Now we can import our app modules
 from app.core.config import settings
+from app.db.alembic_url import escape_for_alembic_config
 from app.db.base import Base
 
 # Import all models so they're registered with Base.metadata
@@ -27,8 +28,9 @@ import app.models  # noqa: F401
 # access to the values within the .ini file in use.
 config = context.config
 
-# Override sqlalchemy.url with our settings
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Override sqlalchemy.url with our settings. Escape % first: Alembic's config
+# parser treats it as interpolation (see escape_for_alembic_config).
+config.set_main_option("sqlalchemy.url", escape_for_alembic_config(settings.database_url))
 
 # Interpret the config file for Python logging.
 if config.config_file_name is not None:

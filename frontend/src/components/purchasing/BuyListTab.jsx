@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
+import { useFormatCurrency } from "../../hooks/useFormatCurrency";
+import { formatDateOnly } from "../../utils/formatting";
 
 /**
  * BuyListTab — consolidated buy list (HARD-7, Layer 1 live view).
@@ -14,6 +16,7 @@ import { useApi } from "../../hooks/useApi";
 export default function BuyListTab() {
   const api = useApi();
   const navigate = useNavigate();
+  const formatCurrency = useFormatCurrency();
 
   const [buyList, setBuyList] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -67,18 +70,10 @@ export default function BuyListTab() {
     return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
   };
 
-  const formatCurrency = (val) => {
-    const n = parseFloat(val);
-    return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
-  };
-
-  const formatDate = (d) => {
-    if (!d) return "—";
-    return new Date(d).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-  };
+  // Date-only fields: parse as local dates so they do not show a day early
+  // west of UTC.
+  const formatDate = (d) =>
+    formatDateOnly(d, { month: "short", day: "numeric" }, "—");
 
   if (loading) {
     return (

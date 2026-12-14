@@ -20,7 +20,7 @@
 
 ## Managing Customers
 
-Before you can take orders, you need customers. Navigate to **Admin > Customers** in the sidebar.
+Before you can take orders, you need customers. Navigate to **Sales > Customers** in the sidebar. Only administrators see Customers; if it is not in your sidebar, ask an administrator to add the customer.
 
 ![Customers list page showing six stat cards, search bar, and customer table](../assets/screenshots/orders/01-customers-list.png)
 
@@ -603,8 +603,8 @@ With orders flowing, manage the production and fulfillment side:
 
 | Task | Where to Find It |
 |------|------------------|
-| Create a customer | **Admin > Customers** > **+ Add Customer** |
-| Import customers from CSV | **Admin > Customers** > **Import CSV** |
+| Create a customer (admin only) | **Sales > Customers** > **+ Add Customer** |
+| Import customers from CSV (admin only) | **Sales > Customers** > **Import CSV** |
 | Create a quote | **Sales > Quotes** > **New Quote** |
 | Approve a quote | **Sales > Quotes** > open quote > **Approve** |
 | Convert a quote to an order | **Sales > Quotes** > open quote > **Convert to Order** |
