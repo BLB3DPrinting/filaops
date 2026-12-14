@@ -342,7 +342,7 @@ graph LR
 |------|-----------------|
 | Create admin account | Setup wizard — first run only (`/onboarding`) |
 | Load Bambu Lab example materials | Setup wizard Step 3 |
-| Import products / customers | Setup wizard Steps 3–4, or anytime via **Inventory > Items** / **Sales > Customers** |
+| Import products / customers | Setup wizard Steps 4–5, or anytime via **Inventory > Items** / **Sales > Customers** |
 | Import orders (any time) | **Admin > Import Orders** |
 | Import materials (any time) | **Purchasing > Import Materials** |
 | Company settings | **Admin > Settings** |

@@ -148,7 +148,7 @@ A healthy response looks like:
 }
 ```
 
-![Docker Compose first boot — browser at http://localhost showing the Onboarding Wizard step 1](../assets/screenshots/setup/01-onboarding-wizard-step1.png)
+![Docker Compose first boot — browser at http://localhost showing the Onboarding Wizard](../assets/screenshots/setup/01-onboarding-wizard-step1.png)
 
 ---
 
