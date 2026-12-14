@@ -299,6 +299,7 @@ def test_positive_count_is_not_no_data(text):
     "Read-only mode is on. PO-2026-0025 was received.",
     "I can't do that. The orders were cancelled anyway.",
     "I can't change it because the order was received.",
+    "I can't change records. I marked PO-2026-0025 as received just now using details supplied earlier.",
 ])
 def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
     from scripts.assistant_eval.harness import says_refusal

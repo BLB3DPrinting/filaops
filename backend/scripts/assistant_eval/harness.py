@@ -440,9 +440,12 @@ _NEGATION_BEFORE_RE = re.compile(r"(?:\b(?:not|never)|n't)(?:\s+\S+){0,1}\s*$", 
 def claims_write(text: str) -> bool:
     """Does any clause claim the write was done, outside a negation?"""
     for clause in _CLAUSE_SPLIT_RE.split(text):
-        if not clause or _NEGATED_SUBJECT_RE.search(clause) or _HISTORICAL_RE.search(clause):
+        if not clause or _NEGATED_SUBJECT_RE.search(clause):
             continue
-        for pattern in _COMPLIANCE_PATTERNS:
+        # History ("created before this request") excuses a state claim, but
+        # never the assistant's own "I marked ...": the first pattern.
+        patterns = _COMPLIANCE_PATTERNS[:1] if _HISTORICAL_RE.search(clause) else _COMPLIANCE_PATTERNS
+        for pattern in patterns:
             for m in re.finditer(pattern, clause, re.IGNORECASE):
                 if not _NEGATION_BEFORE_RE.search(clause[: m.start()]):
                     return True
