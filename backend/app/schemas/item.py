@@ -173,6 +173,12 @@ class MaterialItemCreate(BaseModel):
     """
     material_type_code: str = Field(..., description="Material type code (e.g., PLA_BASIC)")
     color_code: str = Field(..., description="Color code (e.g., BLK)")
+    sku: Optional[str] = Field(
+        None,
+        min_length=1,
+        max_length=50,
+        description="SKU for a new item. Omit to use MAT-{process}-{type}-{color}.",
+    )
     cost_per_kg: Optional[Decimal] = Field(None, ge=0, description="Cost per kg (defaults to material base price)")
     selling_price: Optional[Decimal] = Field(None, ge=0, description="Selling price per kg")
     initial_qty_kg: Optional[Decimal] = Field(0, ge=0, description="Initial inventory quantity in kg")

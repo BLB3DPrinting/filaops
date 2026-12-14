@@ -339,10 +339,12 @@ async def create_material_item(
     Create a material item (shortcut for supply items with material_type/color).
 
     Automatically sets item_type='supply', procurement_type='buy', unit='G'.
-    SKU is auto-generated as: MAT-{material_type_code}-{color_code}
+    SKU is auto-generated as: MAT-{process}-{material_type_code}-{color_code}
+    (an existing item under the older MAT-{material_type_code}-{color_code} is reused)
     """
     from app.services.material_service import (
         create_material_product,
+        find_material_product,
         get_material_type,
         get_color,
         MaterialNotFoundError,
@@ -362,8 +364,7 @@ async def create_material_item(
         raise HTTPException(status_code=400, detail=str(e))
 
     # Check if product already exists
-    sku = f"MAT-{material_type.code}-{color.code}"
-    existing = db.query(Product).filter(Product.sku == sku).first()
+    existing = find_material_product(db, material_type, color)
     if existing:
         # Update existing product
         if request.cost_per_kg is not None:
@@ -424,12 +425,17 @@ async def create_material_item(
         logger.info(f"Updated existing material item: {existing.sku}")
         return _build_item_response(existing, db)
 
-    # Create new material product
+    # Create new material product. The shop's own SKU, if given, is used
+    # as-is; otherwise the default MAT-{process}-{type}-{color}.
+    custom_sku = (request.sku or "").strip() or None
+    if custom_sku and db.query(Product.id).filter(Product.sku == custom_sku).first():
+        raise HTTPException(status_code=400, detail=f"SKU '{custom_sku}' is already used by another item")
     product = create_material_product(
         db,
         material_type_code=request.material_type_code,
         color_code=request.color_code,
         commit=False,
+        sku=custom_sku,
     )
 
     if request.cost_per_kg is not None:

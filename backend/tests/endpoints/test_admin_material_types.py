@@ -33,6 +33,61 @@ def created(client):
     return resp.json()
 
 
+class TestNormalizeCode:
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            ("ABS GF", "ABS_GF"),
+            ("ABS-GF", "ABS_GF"),
+            ("abs_gf", "ABS_GF"),
+            ("  pla - matte ", "PLA_MATTE"),
+            ("PETG--HF", "PETG_HF"),
+            ("PA6.CF", "PA6_CF"),
+        ],
+    )
+    def test_standard_form(self, raw, expected):
+        from app.services.material_type_admin_service import normalize_code
+
+        assert normalize_code(raw) == expected
+
+
+def _insert_raw(db, code):
+    """A type stored before codes were normalized, as the CSV import did."""
+    from decimal import Decimal
+
+    mt = MaterialType(
+        code=code, name=code.title(), base_material="ABS",
+        density=Decimal("1.04"), base_price_per_kg=Decimal("20"),
+    )
+    db.add(mt)
+    db.flush()
+    return mt
+
+
+class TestCodeStandardForm:
+    def test_spaces_and_hyphens_become_underscores(self, client):
+        tag = uuid.uuid4().hex[:6].upper()
+        resp = client.post(BASE, json=_payload(code=f"abs gf-{tag}"))
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["code"] == f"ABS_GF_{tag}"
+
+    def test_hyphen_variant_of_existing_code_is_refused(self, client, db):
+        tag = uuid.uuid4().hex[:6].upper()
+        _insert_raw(db, f"ABS-GF-{tag}")
+        resp = client.post(BASE, json=_payload(code=f"ABS GF {tag}"))
+        assert resp.status_code == 400
+        assert f"ABS-GF-{tag}" in resp.json()["detail"]
+
+    def test_duplicates_lists_codes_that_match_once_normalized(self, client, db):
+        tag = uuid.uuid4().hex[:6].upper()
+        a = _insert_raw(db, f"DUP GF {tag}")
+        b = _insert_raw(db, f"DUP-GF-{tag}")
+        resp = client.get(f"{BASE}/duplicates")
+        assert resp.status_code == 200, resp.text
+        groups = [[m["id"] for m in g] for g in resp.json()]
+        assert [a.id, b.id] in groups
+
+
 class TestCreate:
     def test_creates_with_defaults(self, client, db):
         body = _payload(code="  test_lower_" + uuid.uuid4().hex[:6] + " ")
@@ -64,7 +119,8 @@ class TestCreate:
     @pytest.mark.parametrize(
         "overrides",
         [
-            {"code": "BAD CODE"},
+            {"code": "BAD$CODE"},
+            {"code": " - "},
             {"density": "0"},
             {"base_price_per_kg": "-1"},
             {"filament_diameter": 3.0},
@@ -149,12 +205,14 @@ class TestReadAndUpdate:
 class TestAccess:
     def test_unauthenticated_is_401(self, unauthed_client):
         assert unauthed_client.get(BASE).status_code == 401
+        assert unauthed_client.get(f"{BASE}/duplicates").status_code == 401
         assert unauthed_client.post(BASE, json=_payload()).status_code == 401
 
     @pytest.mark.parametrize("account_type", ["operator", "customer"])
     def test_non_admin_is_403(self, unauthed_client, role_headers, account_type):
         headers = role_headers(account_type)
         assert unauthed_client.get(BASE, headers=headers).status_code == 403
+        assert unauthed_client.get(f"{BASE}/duplicates", headers=headers).status_code == 403
         assert unauthed_client.post(BASE, json=_payload(), headers=headers).status_code == 403
         assert unauthed_client.patch(f"{BASE}/1", json={"name": "x"}, headers=headers).status_code == 403
         assert unauthed_client.delete(f"{BASE}/1", headers=headers).status_code == 403
