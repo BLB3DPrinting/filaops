@@ -15,9 +15,11 @@ from decimal import Decimal
 from fastapi import HTTPException
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_
+from sqlalchemy.exc import IntegrityError
 
 from app.logging_config import get_logger
 from app.models.material import MaterialType, Color, MaterialColor, MaterialInventory
+from app.services.material_type_admin_service import find_by_code, normalize_code
 from app.models.product import Product
 from app.models.inventory import Inventory, InventoryLocation
 from app.models.item_category import ItemCategory
@@ -238,11 +240,86 @@ def get_available_colors_for_material(
     return query.order_by(Color.display_order, Color.name).all()
 
 
+SKU_MAX_LENGTH = 50  # products.sku is VARCHAR(50)
+
+# Item types that hold gram-based material stock. A finished good that only
+# carries a type and colour link is not one of these.
+_MATERIAL_ITEM_TYPES = ("material", "supply")
+
+
+def material_sku(material_type: MaterialType, color: Color) -> str:
+    """SKU for a new material item: ``MAT-{process}-{type}-{color}``,
+    e.g. ``MAT-FDM-PLA_MATTE-CHARCOAL``. When that would pass the 50
+    characters the column holds, the older ``MAT-{type}-{color}`` is used;
+    if even that is too long the caller gets a 400 asking for its own SKU."""
+    process = normalize_code(material_type.process_type or "FDM") or "FDM"
+    sku = f"MAT-{process}-{material_type.code}-{color.code}"
+    if len(sku) <= SKU_MAX_LENGTH:
+        return sku
+    legacy = _legacy_material_sku(material_type, color)
+    if len(legacy) <= SKU_MAX_LENGTH:
+        return legacy
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            f"The default SKU for {material_type.code} / {color.code} would be "
+            f"{len(sku)} characters (most is {SKU_MAX_LENGTH}). Enter your own SKU."
+        ),
+    )
+
+
+def _same_material(product: Product, material_type: MaterialType, color: Color) -> bool:
+    """True when the item is this type and colour, or carries no links at all
+    (items made before the links were stored)."""
+    if product.material_type_id is None and product.color_id is None:
+        return True
+    return product.material_type_id == material_type.id and product.color_id == color.id
+
+
+def _legacy_material_sku(material_type: MaterialType, color: Color) -> str:
+    """The format used before the process was added: ``MAT-{type}-{color}``."""
+    return f"MAT-{material_type.code}-{color.code}"
+
+
+def find_material_product(
+    db: Session, material_type: MaterialType, color: Color, active_only: bool = False
+) -> Optional[Product]:
+    """The item for this type and colour: by the current SKU format, then the
+    older one, then any item linked to this type and colour (a shop's own
+    SKU). Existing SKUs are never renamed."""
+    process = normalize_code(material_type.process_type or "FDM") or "FDM"
+    current = f"MAT-{process}-{material_type.code}-{color.code}"
+    query = db.query(Product).filter(
+        Product.sku.in_([current, _legacy_material_sku(material_type, color)]),
+        Product.item_type.in_(_MATERIAL_ITEM_TYPES),
+    )
+    if active_only:
+        query = query.filter(Product.active.is_(True))
+    # An SKU match that belongs to another type or colour (a shop's own SKU
+    # that happens to look like ours) is not this material.
+    matches = [p for p in query.all() if _same_material(p, material_type, color)]
+    for product in matches:
+        if product.sku == current:
+            return product
+    if matches:
+        return matches[0]
+    # An item with the shop's own SKU is found by its type and colour.
+    linked = db.query(Product).filter(
+        Product.material_type_id == material_type.id,
+        Product.color_id == color.id,
+        Product.item_type.in_(_MATERIAL_ITEM_TYPES),
+    )
+    if active_only:
+        linked = linked.filter(Product.active.is_(True))
+    return linked.order_by(Product.id).first()
+
+
 def create_material_product(
     db: Session,
     material_type_code: str,
     color_code: str,
-    commit: bool = True
+    commit: bool = True,
+    sku: Optional[str] = None,
 ) -> Product:
     """
     Creates a 'material' type Product for a given material and color.
@@ -273,13 +350,17 @@ def create_material_product(
     material_type = get_material_type(db, material_type_code)
     color = get_color(db, color_code)
 
-    # Generate SKU from material and color
-    sku = f"MAT-{material_type.code}-{color.code}"
-
-    # Check if product already exists
-    existing_product = db.query(Product).filter(Product.sku == sku).first()
+    # Reuse the item if one exists under either SKU format
+    existing_product = find_material_product(db, material_type, color)
     if existing_product:
         return existing_product
+    # A caller-supplied SKU (the shop's own format) wins over the default.
+    sku = (sku or "").strip() or material_sku(material_type, color)
+    if db.query(Product.id).filter(Product.sku == sku).first():
+        raise HTTPException(
+            status_code=409,
+            detail=f"SKU '{sku}' is already used by another item. Enter your own SKU.",
+        )
 
     # Create the new product with centralized UOM config
     new_product = Product(
@@ -297,8 +378,17 @@ def create_material_product(
         color_id=color.id,
         active=True
     )
-    db.add(new_product)
-    db.flush()  # To get the product ID
+    # A savepoint, so a concurrent request taking the same SKU first gives a
+    # 409 here without undoing the caller's other work in this transaction.
+    try:
+        with db.begin_nested():
+            db.add(new_product)
+            db.flush()  # To get the product ID
+    except IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail=f"SKU '{sku}' is already used by another item. Enter your own SKU.",
+        )
 
     # Ensure an inventory record exists for the new product
     # Get default location
@@ -344,14 +434,7 @@ def get_material_product(
     """
     material_type = get_material_type(db, material_type_code)
     color = get_color(db, color_code)
-    sku = f"MAT-{material_type.code}-{color.code}"
-
-    product = db.query(Product).filter(
-        Product.sku == sku,
-        Product.active.is_(True)
-    ).first()
-
-    return product
+    return find_material_product(db, material_type, color, active_only=True)
 
 def get_material_cost_per_kg(
     db: Session,
@@ -825,6 +908,14 @@ def import_materials_from_csv(
                 )
                 result["skipped"] += 1
                 continue
+            if not normalize_code(material_type_code):
+                result["errors"].append({
+                    "row": row_num,
+                    "error": f"Material Type '{material_type_code}' has no letters or digits",
+                    "sku": sku,
+                })
+                result["skipped"] += 1
+                continue
 
             color_name = _get_column_value(row, _COLOR_NAME_COLS, normalized_map)
             if not color_name:
@@ -881,11 +972,12 @@ def import_materials_from_csv(
                     category_id = subcategory.id
 
             # Get or create material type
-            material_type = db.query(MaterialType).filter(
-                MaterialType.code == material_type_code
-            ).first()
+            # Match codes in their standard form, so "ABS GF" in a file finds
+            # an existing ABS_GF (or an older ABS-GF) instead of adding a type.
+            material_type = find_by_code(db, material_type_code)
             if not material_type:
                 base_material = _infer_base_material(material_type_code)
+                material_type_code = normalize_code(material_type_code)
                 material_type = MaterialType(
                     code=material_type_code,
                     name=material_type_code.replace("_", " ").title(),

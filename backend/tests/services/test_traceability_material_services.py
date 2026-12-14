@@ -916,7 +916,7 @@ class TestCreateMaterialProduct:
         product = material_service.create_material_product(
             db, mt.code, color.code, commit=True
         )
-        assert product.sku == f"MAT-{mt.code}-{color.code}"
+        assert product.sku == f"MAT-FDM-{mt.code}-{color.code}"
         assert product.item_type == "material"
         assert product.is_raw_material is True
 
@@ -928,6 +928,22 @@ class TestCreateMaterialProduct:
         p1 = material_service.create_material_product(db, mt.code, color.code)
         p2 = material_service.create_material_product(db, mt.code, color.code)
         assert p1.id == p2.id
+
+    def test_reuses_item_with_legacy_sku(self, db):
+        """An item made before the process was added to the SKU is reused,
+        not duplicated, and keeps its SKU."""
+        mt = _make_material_type(db, code=f"LEG_{_uid()}")
+        color = _make_color(db, code=f"LEG_CLR_{_uid()}")
+        _make_material_color(db, mt, color)
+        legacy = material_service.create_material_product(db, mt.code, color.code)
+        legacy.sku = f"MAT-{mt.code}-{color.code}"
+        db.flush()
+
+        again = material_service.create_material_product(db, mt.code, color.code)
+        assert again.id == legacy.id
+        assert again.sku == f"MAT-{mt.code}-{color.code}"
+        found = material_service.get_material_product(db, mt.code, color.code)
+        assert found is not None and found.id == legacy.id
 
 
 class TestGetMaterialProduct:
@@ -1114,6 +1130,65 @@ class TestImportMaterialsFromCsv:
         assert result["total_rows"] == 1
         assert result["created"] == 1
         assert len(result["errors"]) == 0
+
+    def test_import_reuses_type_written_differently(self, db):
+        """ "ABS GF" in a file finds an existing ABS-GF type instead of adding
+        a second one; a new code is stored in its standard form."""
+        uid = _uid()
+        existing = _make_material_type(db, code=f"ABS-GF-{uid}")
+        csv_bytes = self._build_csv([
+            {
+                "sku": f"MAT-NRM-{uid}-1",
+                "name": "Normalize Test 1",
+                "material type": f"abs gf {uid}",
+                "material color name": f"Nrm White {uid}",
+                "price": "23.99",
+            },
+            {
+                "sku": f"MAT-NRM-{uid}-2",
+                "name": "Normalize Test 2",
+                "material type": f"pla matte-{uid}",
+                "material color name": f"Nrm Black {uid}",
+                "price": "19.99",
+            },
+        ])
+        result = material_service.import_materials_from_csv(
+            db, file_content=csv_bytes, update_existing=False,
+        )
+        assert result["errors"] == []
+        abs_types = db.query(MaterialType).filter(
+            MaterialType.code.ilike(f"%ABS%GF%{uid}%")
+        ).all()
+        assert [t.id for t in abs_types] == [existing.id]
+        assert db.query(MaterialType).filter(
+            MaterialType.code == f"PLA_MATTE_{uid.upper()}"
+        ).count() == 1
+
+    def test_import_refuses_code_with_no_letters_or_digits(self, db):
+        uid = _uid()
+        csv_bytes = self._build_csv([
+            {
+                "sku": f"MAT-EMPTY-{uid}",
+                "name": "Empty Code",
+                "material type": "--",
+                "material color name": f"Empty {uid}",
+                "price": "20.00",
+            }
+        ])
+        result = material_service.import_materials_from_csv(
+            db, file_content=csv_bytes, update_existing=False,
+        )
+        assert result["skipped"] == 1
+        assert "no letters or digits" in result["errors"][0]["error"]
+        assert db.query(MaterialType).filter(MaterialType.code == "").count() == 0
+
+    @pytest.mark.parametrize("stored", ["PA6.CF-{u}", "ABS--GF-{u}", "_EDGE_{u}_", "X_-_Y {u}"])
+    def test_find_by_code_matches_older_stored_forms(self, db, stored):
+        from app.services.material_type_admin_service import find_by_code, normalize_code
+
+        code = stored.format(u=_uid())
+        existing = _make_material_type(db, code=code)
+        assert find_by_code(db, normalize_code(code)).id == existing.id
 
     def test_import_skips_existing_without_update(self, db, make_product):
         existing = make_product(item_type="supply", unit="G")

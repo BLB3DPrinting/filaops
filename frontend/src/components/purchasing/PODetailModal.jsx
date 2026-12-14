@@ -6,6 +6,7 @@ import POActivityTimeline from "../POActivityTimeline";
 import DocumentUploadPanel from "./DocumentUploadPanel";
 import { statusColors } from "./constants";
 import { useFormatCurrency } from "../../hooks/useFormatCurrency";
+import { formatDateOnly } from "../../utils/formatting";
 import { API_URL } from "../../config/api";
 
 export default function PODetailModal({
@@ -60,33 +61,25 @@ export default function PODetailModal({
             <div>
               <span className="text-gray-400">Order Date</span>
               <p className="text-white">
-                {po.order_date
-                  ? new Date(po.order_date).toLocaleDateString()
-                  : "-"}
+                {formatDateOnly(po.order_date, undefined, "-")}
               </p>
             </div>
             <div>
               <span className="text-gray-400">Expected</span>
               <p className="text-white">
-                {po.expected_date
-                  ? new Date(po.expected_date).toLocaleDateString()
-                  : "-"}
+                {formatDateOnly(po.expected_date, undefined, "-")}
               </p>
             </div>
             <div>
               <span className="text-gray-400">Shipped</span>
               <p className="text-white">
-                {po.shipped_date
-                  ? new Date(po.shipped_date).toLocaleDateString()
-                  : "-"}
+                {formatDateOnly(po.shipped_date, undefined, "-")}
               </p>
             </div>
             <div>
               <span className="text-gray-400">Received</span>
               <p className="text-white">
-                {po.received_date
-                  ? new Date(po.received_date).toLocaleDateString()
-                  : "-"}
+                {formatDateOnly(po.received_date, undefined, "-")}
               </p>
             </div>
           </div>

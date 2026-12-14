@@ -85,7 +85,7 @@ Determines how FilaOps values inventory and calculates COGS. Each product can us
 | `fifo` | First-In, First-Out — lot-level cost tracking. |
 
 ### Customer (Record)
-A business or individual that appears in **Admin > Customers**, identified by a `CUST-XXXXX` customer number. A Customer record can be linked to one or more portal **Users** for B2B ordering. Customers have payment terms, credit limits, and optional traceability profiles.
+A business or individual that appears in **Sales > Customers**, identified by a `CUST-XXXXX` customer number. A Customer record can be linked to one or more portal **Users** for B2B ordering. Customers have payment terms, credit limits, and optional traceability profiles.
 
 ### Cycle Count
 A physical count of items in a specific location, compared against the system's on-hand quantity. FilaOps guides you through the count at **Admin > Inventory > Cycle Count**, then shows a variance review modal before posting any adjustments. Posting a cycle count stamps a `baseline_timestamp` on the inventory row, starting a new reconciliation epoch.
