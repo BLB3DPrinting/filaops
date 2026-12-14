@@ -39,8 +39,8 @@ const setupFetch = (overrides = {}) => {
   })
 }
 
-/** Render the wizard and wait for the account step. */
-async function renderWizard(fetchOverrides = {}) {
+/** Render the wizard and wait for the language step. */
+async function renderLanguageStep(fetchOverrides = {}) {
   setupFetch({
     '/setup/status': fetchOk({ needs_setup: true }),
     ...fetchOverrides,
@@ -52,6 +52,15 @@ async function renderWizard(fetchOverrides = {}) {
     </MemoryRouter>,
   )
 
+  await waitFor(() =>
+    expect(screen.getByRole('heading', { name: 'Select your language' })).toBeInTheDocument(),
+  )
+}
+
+/** Render the wizard, pass the language step, and wait for the account step. */
+async function renderWizard(fetchOverrides = {}) {
+  await renderLanguageStep(fetchOverrides)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   await waitFor(() =>
     expect(screen.getByRole('heading', { name: 'Create Admin Account' })).toBeInTheDocument(),
   )
@@ -82,9 +91,29 @@ beforeEach(() => {
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 describe('Onboarding — step indicator', () => {
-  it('shows "Step 1 of 8" on the account step', async () => {
+  it('shows "Step 1 of 9" on the language step', async () => {
+    await renderLanguageStep()
+    expect(screen.getByText('Step 1 of 9')).toBeInTheDocument()
+  })
+
+  it('shows "Step 2 of 9" on the account step', async () => {
     await renderWizard()
-    expect(screen.getByText('Step 1 of 8')).toBeInTheDocument()
+    expect(screen.getByText('Step 2 of 9')).toBeInTheDocument()
+  })
+})
+
+describe('Onboarding — language step', () => {
+  it('offers English, and the en-XA pseudo-locale only because this is a test build', async () => {
+    await renderLanguageStep()
+    const select = screen.getByRole('combobox', { name: 'Language' })
+    const values = Array.from(select.options).map((o) => o.value)
+    expect(values).toEqual(['en', 'en-XA'])
+    expect(select.value).toBe('en')
+  })
+
+  it('keeps the en-US locale when English is chosen', async () => {
+    await renderWizard()
+    expect(screen.getByDisplayValue('English (United States)')).toBeInTheDocument()
   })
 })
 
@@ -217,9 +246,9 @@ describe('Onboarding — printer step navigation', () => {
     )
   }
 
-  it('shows step 7 of 8 on the printer step', async () => {
+  it('shows step 8 of 9 on the printer step', async () => {
     await navigateToPrinterStep()
-    expect(screen.getByText('Step 7 of 8')).toBeInTheDocument()
+    expect(screen.getByText('Step 8 of 9')).toBeInTheDocument()
   })
 
   it('Skip button advances directly to the Complete step', async () => {
@@ -228,7 +257,7 @@ describe('Onboarding — printer step navigation', () => {
     await waitFor(() =>
       expect(screen.getByText('Setup Complete!')).toBeInTheDocument(),
     )
-    expect(screen.getByText('Step 8 of 8')).toBeInTheDocument()
+    expect(screen.getByText('Step 9 of 9')).toBeInTheDocument()
   })
 
   it('Add Printer button is disabled when name or model is empty', async () => {

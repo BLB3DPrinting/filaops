@@ -1,5 +1,6 @@
 import React from "react";
 import "../src/index.css";
+import "../src/i18n";
 
 // Industrial Workbench (#846): every story renders in both themes. The Day/Dim
 // toolbar switch writes the same `data-theme` attribute the app shell will

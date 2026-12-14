@@ -16,6 +16,7 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import { API_URL } from "../config/api";
 import { setLocaleDefaults } from "../lib/number";
+import { applyCompanyLocale } from "../i18n";
 
 const DEFAULTS = { currency_code: "USD", locale: "en-US" };
 
@@ -44,6 +45,11 @@ export function LocaleProvider({ children }) {
       cancelled = true;
     };
   }, []);
+
+  // The interface language follows the company locale (see i18n/languages.js).
+  useEffect(() => {
+    applyCompanyLocale(settings.locale);
+  }, [settings.locale]);
 
   const updateLocaleSettings = useCallback((patch) => {
     setSettings((prev) => {

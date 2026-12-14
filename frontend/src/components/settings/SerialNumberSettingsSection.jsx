@@ -10,6 +10,7 @@
  * without the main "Save Settings" button ever sending the prefix.
  */
 import { useState, useEffect } from "react";
+import { useTranslation, Trans } from "react-i18next";
 import { API_URL } from "../../config/api";
 import { useToast } from "../Toast";
 import {
@@ -25,17 +26,18 @@ function todayStamp() {
 }
 
 // FastAPI 422 bodies carry a list of errors; 400/403 carry a string.
-function errorMessage(status, body) {
-  if (status === 403) return "Only admins can change the serial number prefix";
+function errorMessage(status, body, t) {
+  if (status === 403) return t("serial.adminOnly");
   const detail = body?.detail;
   if (Array.isArray(detail) && detail.length) {
-    return String(detail[0].msg || "Invalid prefix").replace(/^Value error, /, "");
+    return String(detail[0].msg || t("serial.invalidPrefix")).replace(/^Value error, /, "");
   }
   if (typeof detail === "string") return detail;
-  return "Failed to save the serial number prefix";
+  return t("serial.saveFailed");
 }
 
 export default function SerialNumberSettingsSection() {
+  const { t } = useTranslation("settings");
   const toast = useToast();
   const [saved, setSaved] = useState(DEFAULT_SERIAL_PREFIX);
   const [input, setInput] = useState(DEFAULT_SERIAL_PREFIX);
@@ -78,11 +80,11 @@ export default function SerialNumberSettingsSection() {
         body: JSON.stringify({ serial_number_prefix: check.value }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(errorMessage(res.status, body));
+      if (!res.ok) throw new Error(errorMessage(res.status, body, t));
       const prefix = body.serial_number_prefix || check.value;
       setSaved(prefix);
       setInput(prefix);
-      toast.success("Serial number prefix saved");
+      toast.success(t("serial.saved"));
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -93,24 +95,22 @@ export default function SerialNumberSettingsSection() {
   if (loading) {
     return (
       <div className="bg-gray-800 rounded-lg p-6 text-gray-400">
-        Loading serial number settings…
+        {t("serial.loading")}
       </div>
     );
   }
 
   return (
     <div className="bg-gray-800 rounded-lg p-6">
-      <h2 className="text-xl font-semibold text-white mb-1">Serial Numbers</h2>
+      <h2 className="text-xl font-semibold text-white mb-1">{t("serial.title")}</h2>
       <p className="text-sm text-gray-400 mb-4">
-        Prefix for the serial numbers given to finished units of serial-tracked
-        products. Changing it affects new serials only; existing serials keep
-        their numbers.
+        {t("serial.intro")}
       </p>
       <label
         htmlFor="serial_number_prefix"
         className="block text-sm font-medium text-gray-300 mb-1"
       >
-        Serial Number Prefix
+        {t("serial.prefixLabel")}
       </label>
       <input
         id="serial_number_prefix"
@@ -136,12 +136,12 @@ export default function SerialNumberSettingsSection() {
           <span className="text-red-400">{check.error}</span>
         ) : (
           <span className="text-gray-500">
-            Letters, digits and dashes; a trailing dash is added for you.
-            Serials will look like{" "}
-            <span className="font-mono text-gray-300">
-              {preview}
-              {todayStamp()}-0001
-            </span>
+            <Trans
+              t={t}
+              i18nKey="serial.help"
+              values={{ example: `${preview}${todayStamp()}-0001` }}
+              components={[<span key="example" className="font-mono text-gray-300" />]}
+            />
           </span>
         )}
       </p>
@@ -152,7 +152,7 @@ export default function SerialNumberSettingsSection() {
           disabled={saving || Boolean(check.error) || unchanged}
           className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white px-4 py-2 rounded-lg transition-colors"
         >
-          {saving ? "Saving…" : "Save Serial Prefix"}
+          {saving ? t("serial.saving") : t("serial.save")}
         </button>
       </div>
     </div>

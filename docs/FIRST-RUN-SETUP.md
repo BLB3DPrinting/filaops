@@ -11,18 +11,19 @@ When FilaOps starts with an empty user table, the frontend automatically detects
 - `GET /api/v1/setup/status` -- Returns `needs_setup: true` when zero users exist.
 - `POST /api/v1/setup/initial-admin` -- Creates the first admin account. This endpoint is **permanently disabled** once any user exists (returns `403 Forbidden`).
 
-The setup wizard walks through eight steps:
+The setup wizard walks through nine steps:
 
-1. **Create Admin Account** -- email, name, password, optional company name and customer contact email (the address customers are told to contact in emails; blank uses the admin email)
-2. **Load Example Data** -- optionally seed sample items, materials, colors, and UOMs
-3. **Import Products** (CSV, optional)
-4. **Import Customers** (CSV, optional)
-5. **Import Orders** (CSV, optional)
-6. **Import Inventory** (CSV, optional)
-7. **Connect Your First Printer** (optional)
-8. **Complete** -- redirects to the dashboard
+1. **Select Your Language** -- the interface language. Only shipped languages are listed (English today). The choice is stored as the company locale (`company_settings.locale`) with step 2's settings save; no separate language setting exists yet. Development and test builds also list the `en-XA` pseudo-locale (see [TRANSLATIONS.md](TRANSLATIONS.md)); production builds never do.
+2. **Create Admin Account** -- email, name, password, optional company name and customer contact email (the address customers are told to contact in emails; blank uses the admin email)
+3. **Load Example Data** -- optionally seed sample items, materials, colors, and UOMs
+4. **Import Products** (CSV, optional)
+5. **Import Customers** (CSV, optional)
+6. **Import Orders** (CSV, optional)
+7. **Import Inventory** (CSV, optional)
+8. **Connect Your First Printer** (optional)
+9. **Complete** -- redirects to the dashboard
 
-After step 1, the user is immediately authenticated (via httpOnly cookie or bearer token depending on `AUTH_MODE`) and logged in. Steps 2-7 can all be skipped.
+After step 2, the user is immediately authenticated (via httpOnly cookie or bearer token depending on `AUTH_MODE`) and logged in. Steps 3-8 can all be skipped.
 
 ### Password Requirements
 

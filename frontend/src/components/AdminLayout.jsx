@@ -1,5 +1,6 @@
 import { Outlet, Link, NavLink, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import Breadcrumbs from "./Breadcrumbs";
 import SecurityBadge from "./SecurityBadge";
 import useActivityTokenRefresh from "../hooks/useActivityTokenRefresh";
@@ -22,18 +23,19 @@ import { navGroups } from "./nav/navConfig";
  * so the caller can fall back to the no-logo layout.
  */
 function SidebarBrand({ companyLogoUrl, compact = false, onLogoError }) {
+  const { t } = useTranslation("nav");
   if (companyLogoUrl) {
     return (
       <img
         src={companyLogoUrl}
-        alt="Company Logo"
+        alt={t("shell.companyLogoAlt")}
         onError={onLogoError}
         className={`h-10 w-auto object-contain ${compact ? "max-w-[3rem]" : "max-w-[10rem]"}`}
       />
     );
   }
   if (compact) return null;
-  return <img src={logoNavbar} alt="FilaOps" className="h-32" />;
+  return <img src={logoNavbar} alt={t("shell.brandName")} className="h-32" />;
 }
 
 /**
@@ -41,6 +43,7 @@ function SidebarBrand({ companyLogoUrl, compact = false, onLogoError }) {
  * replaced the FilaOps wordmark at the top.
  */
 function PoweredBy({ companyLogoUrl, compact = false }) {
+  const { t } = useTranslation("nav");
   if (!companyLogoUrl) return null;
   return (
     <div
@@ -50,9 +53,9 @@ function PoweredBy({ companyLogoUrl, compact = false }) {
         color: "var(--text-secondary)",
         opacity: 0.7,
       }}
-      title="Powered by FilaOps"
+      title={t("shell.poweredBy")}
     >
-      {compact ? "FilaOps" : "Powered by FilaOps"}
+      {compact ? t("shell.brandName") : t("shell.poweredBy")}
     </div>
   );
 }
@@ -66,6 +69,7 @@ function PoweredBy({ companyLogoUrl, compact = false }) {
  * in ./nav/navConfig and its glyphs in ./nav/navIcons.
  */
 export default function AdminLayout() {
+  const { t } = useTranslation("nav");
   const navigate = useNavigate();
   const api = useApi();
   // Persist sidebar state in localStorage
@@ -246,7 +250,7 @@ export default function AdminLayout() {
     // which prevents navigating the window after the fetch completes.
     const portalWindow = window.open("about:blank", "_blank");
     if (!portalWindow) {
-      alert("Popup blocked. Please allow popups for this site and try again.");
+      alert(t("shell.popupBlocked"));
       setPortalLinkLoading(false);
       return;
     }
@@ -261,7 +265,7 @@ export default function AdminLayout() {
     } catch (err) {
       console.error("Portal admin link failed:", err);
       portalWindow.close();
-      alert("Could not open Portal Admin. Please try again.");
+      alert(t("shell.portalAdminFailed"));
     } finally {
       setPortalLinkLoading(false);
     }
@@ -287,7 +291,7 @@ export default function AdminLayout() {
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-blue-600 focus:text-white focus:rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 focus:ring-offset-gray-900"
       >
-        Skip to main content
+        {t("shell.skipToContent")}
       </a>
       <div
         className="min-h-screen flex"
@@ -302,7 +306,7 @@ export default function AdminLayout() {
             onClick={() => setMobileMenuOpen(true)}
             className="md:hidden fixed top-4 left-4 z-50 p-2 rounded-lg text-white transition-all"
             style={{ backgroundColor: "var(--bg-card)" }}
-            aria-label="Open navigation menu"
+            aria-label={t("shell.openMenu")}
           >
             <MenuIcon />
           </button>
@@ -328,7 +332,7 @@ export default function AdminLayout() {
               >
                 <Link
                   to="/admin"
-                  aria-label="Go to Command Center"
+                  aria-label={t("shell.goToCommandCenter")}
                   className="flex items-center gap-3 min-w-0"
                 >
                   <SidebarBrand
@@ -339,7 +343,7 @@ export default function AdminLayout() {
                 <button
                   ref={menuCloseRef}
                   onClick={() => setMobileMenuOpen(false)}
-                  aria-label="Close navigation menu"
+                  aria-label={t("shell.closeMenu")}
                   className="p-2 rounded-lg transition-colors"
                   style={{ color: "var(--text-secondary)" }}
                 >
@@ -360,13 +364,13 @@ export default function AdminLayout() {
               </div>
               <nav className="flex-1 p-4 overflow-y-auto">
                 {filteredNavGroups.map((group, groupIndex) => (
-                  <div key={groupIndex} className={group.label ? "mt-4" : ""}>
-                    {group.label && (
+                  <div key={groupIndex} className={group.labelKey ? "mt-4" : ""}>
+                    {group.labelKey && (
                       <div
                         className="px-3 py-2 text-xs font-semibold uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        {group.label}
+                        {t(group.labelKey)}
                       </div>
                     )}
                     <div className="space-y-1">
@@ -383,7 +387,7 @@ export default function AdminLayout() {
                           }
                         >
                           <item.icon />
-                          <span>{item.label}</span>
+                          <span>{t(item.labelKey)}</span>
                           {(group.proOnly || item.proOnly) && !isPro && (
                             <svg
                               className="w-3 h-3 ml-auto"
@@ -427,7 +431,7 @@ export default function AdminLayout() {
           >
             <Link
               to="/admin"
-              aria-label="Go to Command Center"
+              aria-label={t("shell.goToCommandCenter")}
               className={`flex items-center ${sidebarOpen ? "gap-3" : "justify-center w-full"}`}
             >
               <SidebarBrand
@@ -462,24 +466,24 @@ export default function AdminLayout() {
           )}
           <nav className="flex-1 p-4 overflow-y-auto">
             {filteredNavGroups.map((group, groupIndex) => (
-              <div key={groupIndex} className={group.label ? "mt-4" : ""}>
-                {group.label && sidebarOpen && (
+              <div key={groupIndex} className={group.labelKey ? "mt-4" : ""}>
+                {group.labelKey && sidebarOpen && (
                   <div
                     className="px-3 py-2 text-xs font-semibold uppercase tracking-wider"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    {group.label}
+                    {t(group.labelKey)}
                   </div>
                 )}
                 {/* When collapsed, add spacing where header would be */}
-                {group.label && !sidebarOpen && <div className="h-4" />}
+                {group.labelKey && !sidebarOpen && <div className="h-4" />}
                 <div className="space-y-1">
                   {group.items.map((item) => (
                     <NavLink
                       key={item.path}
                       to={item.path}
                       end={item.end}
-                      title={!sidebarOpen ? item.label : undefined}
+                      title={!sidebarOpen ? t(item.labelKey) : undefined}
                       className={({ isActive }) =>
                         `flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
                           isActive ? "nav-item-active" : "nav-item"
@@ -487,7 +491,7 @@ export default function AdminLayout() {
                       }
                     >
                       <item.icon />
-                      {sidebarOpen && <span>{item.label}</span>}
+                      {sidebarOpen && <span>{t(item.labelKey)}</span>}
                       {sidebarOpen &&
                         (group.proOnly || item.proOnly) &&
                         !isPro && (
@@ -525,13 +529,13 @@ export default function AdminLayout() {
                   className="text-lg font-semibold font-display"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  ERP
+                  {t("shell.appTitle")}
                 </h1>
                 <span
                   className="text-xs font-mono-data"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  v{formatVersion(currentVersion)}
+                  {t("shell.versionLabel", { version: formatVersion(currentVersion) })}
                 </span>
                 <SecurityBadge
                   aiProvider={aiSettings?.ai_provider}
@@ -549,7 +553,7 @@ export default function AdminLayout() {
                       border: "1px solid var(--accent)",
                       opacity: portalLinkLoading ? 0.6 : 1,
                     }}
-                    title="Open B2B Portal Admin"
+                    title={t("shell.portalAdminTitle")}
                   >
                     <svg
                       className="w-4 h-4"
@@ -565,7 +569,9 @@ export default function AdminLayout() {
                       />
                     </svg>
                     <span>
-                      {portalLinkLoading ? "Opening..." : "Portal Admin"}
+                      {portalLinkLoading
+                        ? t("shell.portalAdminOpening")
+                        : t("shell.portalAdmin")}
                     </span>
                   </button>
                 )}
@@ -579,9 +585,9 @@ export default function AdminLayout() {
                       color: "var(--text-secondary)",
                       border: "1px solid var(--border-subtle)",
                     }}
-                    title="Open the buyer-facing portal"
+                    title={t("shell.buyerPortalTitle")}
                   >
-                    Buyer Portal
+                    {t("shell.buyerPortal")}
                   </a>
                 )}
                 {user && (
@@ -600,7 +606,7 @@ export default function AdminLayout() {
                   style={{ color: "var(--text-secondary)" }}
                 >
                   <LogoutIcon />
-                  <span>Logout</span>
+                  <span>{t("shell.logout")}</span>
                 </button>
               </div>
             </div>

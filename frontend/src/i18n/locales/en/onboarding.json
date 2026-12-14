@@ -1,0 +1,9 @@
+{
+  "language": {
+    "title": "Select your language",
+    "subtitle": "Choose the language FilaOps uses for your team",
+    "label": "Language",
+    "help": "More languages will be added. You can change this later in Settings.",
+    "continue": "Continue"
+  }
+}

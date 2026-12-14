@@ -170,5 +170,6 @@ nav:
     - API Conventions: API-CONVENTIONS.md
     - Database Schema: SCHEMA-REFERENCE.md
     - UI Components: UI-COMPONENTS.md
+    - Translations: TRANSLATIONS.md
     - Feature Catalog: FEATURE-CATALOG.md
     - Migrations Log: MIGRATIONS-LOG.md

@@ -301,21 +301,28 @@ redirects to the Onboarding Wizard.
 ## The Onboarding Wizard
 
 The first time FilaOps detects zero users in the database, every visit
-redirects to `/onboarding`. The wizard walks you through eight steps — all
-optional except Step 1:
+redirects to `/onboarding`. The wizard walks you through nine steps — all
+optional except Steps 1 and 2:
 
 | Step | Title | Required? |
 |---|---|---|
-| 1 | Create Admin Account | Yes |
-| 2 | Load Example Data | Optional (recommended) |
-| 3 | Import Products (CSV) | Optional |
-| 4 | Import Customers (CSV) | Optional |
-| 5 | Import Orders (CSV) | Optional |
-| 6 | Import Inventory (CSV) | Optional |
-| 7 | Connect Your First Printer | Optional |
-| 8 | Complete | — |
+| 1 | Select Your Language | Yes |
+| 2 | Create Admin Account | Yes |
+| 3 | Load Example Data | Optional (recommended) |
+| 4 | Import Products (CSV) | Optional |
+| 5 | Import Customers (CSV) | Optional |
+| 6 | Import Orders (CSV) | Optional |
+| 7 | Import Inventory (CSV) | Optional |
+| 8 | Connect Your First Printer | Optional |
+| 9 | Complete | — |
 
-### Step 1 — Create Admin Account
+### Step 1 — Select Your Language
+
+Pick the interface language and click **Continue**. Only English ships today.
+The choice is saved as the company locale with the next step and is editable
+later in **Admin → Settings → Regional Settings**.
+
+### Step 2 — Create Admin Account
 
 Fill in the following fields:
 
@@ -333,10 +340,10 @@ Fill in the following fields:
 - **Locale** — controls date and number formatting (e.g. `en-US`, `en-GB`, `fr-FR`). Editable later in **Admin → Settings**
 
 Click **Create Account & Continue**. FilaOps creates the admin user, saves your
-currency and locale to company settings, and advances to Step 2. You are
+currency and locale to company settings, and advances to Step 3. You are
 logged in automatically.
 
-![Onboarding wizard Step 1 — Create Admin Account showing name, email, password, company name, currency, and locale fields](../assets/screenshots/setup/02-onboarding-step1-account.png)
+![Onboarding wizard — Create Admin Account showing name, email, password, company name, currency, and locale fields](../assets/screenshots/setup/02-onboarding-step1-account.png)
 
 !!! note "The wizard appears only once"
     Once the first admin account exists, `/api/v1/setup/status` returns
@@ -344,7 +351,7 @@ logged in automatically.
     `/admin/login`. There is no way to re-run the wizard without resetting the
     database.
 
-### Step 2 — Load Example Data (recommended)
+### Step 3 — Load Example Data (recommended)
 
 FilaOps can seed your database with a starter dataset built around BambuLab
 materials:
@@ -378,7 +385,7 @@ setup from the relevant admin pages.
 For the Orders step, select your **Order Source** from the dropdown before
 uploading: Manual / Generic, Squarespace, WooCommerce, Etsy, or TikTok Shop.
 
-### Step 7 — Connect Your First Printer (optional)
+### Step 8 — Connect Your First Printer (optional)
 
 Register a printer so FilaOps can track print jobs and material consumption.
 On Community edition, **Bambu Lab** and **Generic / Other** brands are
@@ -393,9 +400,9 @@ Fill in:
 
 Click **Add Printer**, or click **Skip** to add printers later.
 
-![Onboarding wizard Step 7 — Connect Your First Printer showing brand dropdown, model field, and printer name field](../assets/screenshots/setup/03-onboarding-step7-printer.png)
+![Onboarding wizard — Connect Your First Printer showing brand dropdown, model field, and printer name field](../assets/screenshots/setup/03-onboarding-step7-printer.png)
 
-### Step 8 — Complete
+### Step 9 — Complete
 
 Click **Go to Dashboard** to enter the Command Center. Setup is complete.
 

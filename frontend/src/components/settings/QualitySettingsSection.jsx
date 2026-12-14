@@ -10,36 +10,38 @@
  * AiSettingsSection, so it composes cleanly inside the AdminSettings form.
  */
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { API_URL } from "../../config/api";
 import { useToast } from "../Toast";
 
 const MODES = [
   {
     value: "off",
-    label: "Off",
-    desc: "No quality surfaces. The Quality module is hidden everywhere.",
+    labelKey: "quality.modes.off.label",
+    descKey: "quality.modes.off.desc",
   },
   {
     value: "basic",
-    label: "Basic",
-    desc: "Simple pass / fail + notes on a work order. The historical behavior.",
+    labelKey: "quality.modes.basic.label",
+    descKey: "quality.modes.basic.desc",
   },
   {
     value: "full",
-    label: "Full",
-    desc: "Plan-driven inspection: characteristics, measurements, defect reasons, photos, and a configurable inspection gate.",
+    labelKey: "quality.modes.full.label",
+    descKey: "quality.modes.full.desc",
   },
 ];
 
 // What the inspection gate does when a PASS is recorded against an incomplete
 // or out-of-spec inspection. Only meaningful in full mode.
 const GATE_ACTIONS = [
-  { value: "off", label: "Off", desc: "Record results; never block. No enforcement." },
-  { value: "warn", label: "Warn", desc: "Flag an incomplete or out-of-spec pass, but allow it." },
-  { value: "block", label: "Block", desc: "Reject the pass unless every characteristic is measured and in spec." },
+  { value: "off", labelKey: "quality.gate.off.label", descKey: "quality.gate.off.desc" },
+  { value: "warn", labelKey: "quality.gate.warn.label", descKey: "quality.gate.warn.desc" },
+  { value: "block", labelKey: "quality.gate.block.label", descKey: "quality.gate.block.desc" },
 ];
 
 export default function QualitySettingsSection() {
+  const { t } = useTranslation("settings");
   const toast = useToast();
   const [mode, setMode] = useState("basic");
   const [gateAction, setGateAction] = useState("warn");
@@ -85,7 +87,7 @@ export default function QualitySettingsSection() {
     try {
       await putSetting("quality_mode", mode);
       await putSetting("quality_gate_action", gateAction);
-      toast.success("Quality settings saved");
+      toast.success(t("quality.saved"));
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -96,17 +98,16 @@ export default function QualitySettingsSection() {
   if (loading) {
     return (
       <div className="bg-gray-800 rounded-lg p-6 text-gray-400">
-        Loading quality settings…
+        {t("quality.loading")}
       </div>
     );
   }
 
   return (
     <div className="bg-gray-800 rounded-lg p-6">
-      <h2 className="text-xl font-semibold text-white mb-1">Quality (QC)</h2>
+      <h2 className="text-xl font-semibold text-white mb-1">{t("quality.title")}</h2>
       <p className="text-sm text-gray-400 mb-4">
-        Choose how much quality rigor this shop runs. Casual shops can leave it
-        off or basic; regulated shops turn on full inspection.
+        {t("quality.intro")}
       </p>
 
       {/* Mode selector — radio cards */}
@@ -129,8 +130,8 @@ export default function QualitySettingsSection() {
               className="mt-1 w-4 h-4 text-blue-600"
             />
             <div>
-              <div className="text-white font-medium">{m.label}</div>
-              <p className="text-sm text-gray-400 mt-0.5">{m.desc}</p>
+              <div className="text-white font-medium">{t(m.labelKey)}</div>
+              <p className="text-sm text-gray-400 mt-0.5">{t(m.descKey)}</p>
             </div>
           </label>
         ))}
@@ -138,10 +139,9 @@ export default function QualitySettingsSection() {
 
       {/* Gate action selector — only meaningful in full mode */}
       <div className={`mt-5 ${mode === "full" ? "" : "opacity-50 pointer-events-none"}`}>
-        <h3 className="text-sm font-medium text-white mb-1">Inspection Gate</h3>
+        <h3 className="text-sm font-medium text-white mb-1">{t("quality.gateTitle")}</h3>
         <p className="text-sm text-gray-400 mb-3">
-          What happens when a pass is recorded against an incomplete or
-          out-of-spec inspection. Only applies in Full mode.
+          {t("quality.gateHelp")}
         </p>
         <div className="space-y-2">
           {GATE_ACTIONS.map((g) => (
@@ -163,8 +163,8 @@ export default function QualitySettingsSection() {
                 className="mt-0.5 w-4 h-4 text-blue-600"
               />
               <div>
-                <div className="text-white font-medium text-sm">{g.label}</div>
-                <p className="text-xs text-gray-400 mt-0.5">{g.desc}</p>
+                <div className="text-white font-medium text-sm">{t(g.labelKey)}</div>
+                <p className="text-xs text-gray-400 mt-0.5">{t(g.descKey)}</p>
               </div>
             </label>
           ))}
@@ -178,7 +178,7 @@ export default function QualitySettingsSection() {
           disabled={saving}
           className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white px-4 py-2 rounded-lg transition-colors"
         >
-          {saving ? "Saving…" : "Save Quality Settings"}
+          {saving ? t("quality.saving") : t("quality.save")}
         </button>
       </div>
     </div>
