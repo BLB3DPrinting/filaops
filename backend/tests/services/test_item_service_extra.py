@@ -609,12 +609,24 @@ class TestUpdateItemUnitChange:
         assert float(inv.allocated_quantity) == 200.0
 
     def test_unit_change_no_history_succeeds(self, db, make_product):
-        product = make_product(sku=f"NOINV-{_uid()}", unit="G")
+        product = make_product(sku=f"NOINV-{_uid()}", unit="G", purchase_uom="KG")
         db.commit()
 
         updated = item_service.update_item(db, product.id, data={"unit": "KG"})
 
         assert updated.unit == "KG"
+        assert float(updated.purchase_factor) == 1.0
+
+    def test_unit_change_with_an_unsized_purchase_unit_is_refused(self, db, make_product):
+        # Stocked in G and bought by the EA with no size for EA: after a change
+        # to KG nothing says how many KG an EA is, so its cost would be wrong.
+        product = make_product(sku=f"NOSIZE-{_uid()}", unit="G", purchase_uom="EA")
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc_info:
+            item_service.update_item(db, product.id, data={"unit": "KG"})
+        assert "Set how many KG are in one EA" in str(exc_info.value.detail)
+        assert product.unit == "G"
 
     def test_an_unknown_unit_is_refused(self, db, make_product):
         product = make_product(sku=f"UNKNOWN-{_uid()}", unit="G")

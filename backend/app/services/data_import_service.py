@@ -70,12 +70,23 @@ def import_products(db: Session, csv_text: str) -> Dict[str, Any]:
 
             if product:
                 new_unit = item_units.check_stock_unit_change(db, product, unit_cell) if unit_cell else None
+                new_purchase_uom = None
+                if new_unit is not None and new_unit != product.unit:
+                    followed = item_units.follow_stock_unit(db, product, new_unit)
+                    if followed is not None and followed != product.purchase_uom:
+                        new_purchase_uom = item_units.require_item_unit(db, followed, field="purchase unit")
+                    # Before anything is set, so a refused row leaves the item as it was.
+                    item_units.require_purchase_size(
+                        db, product, unit=new_unit, purchase_uom=new_purchase_uom or product.purchase_uom
+                    )
                 product.name = row.get("Name", product.name)
                 product.description = row.get("Description", product.description)
                 product.item_type = row.get("Item Type", product.item_type)
                 product.procurement_type = row.get("Procurement Type", product.procurement_type)
                 if new_unit is not None and new_unit != product.unit:
                     product.unit = new_unit
+                    if new_purchase_uom is not None:
+                        product.purchase_uom = new_purchase_uom
                     item_units.sync_purchase_factor(db, product)
                 if row.get("Standard Cost"):
                     product.standard_cost = float(row.get("Standard Cost"))
@@ -92,6 +103,7 @@ def import_products(db: Session, csv_text: str) -> Dict[str, Any]:
                 purchase_uom = item_units.require_item_unit(
                     db, item_units.default_purchase_unit(unit, item_type), field="purchase unit"
                 )
+                item_units.require_purchase_size(db, None, unit=unit, purchase_uom=purchase_uom)
                 product = Product(
                     sku=sku,
                     name=row.get("Name", ""),

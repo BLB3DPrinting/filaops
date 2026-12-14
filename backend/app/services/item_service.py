@@ -843,6 +843,16 @@ def update_item(db: Session, item_id: int, *, data: dict) -> Product:
         )
         purchase_unit_changed = data["purchase_uom"] != item.purchase_uom
     unit_changed = "unit" in data and data["unit"] != item.unit
+    if unit_changed and "purchase_uom" not in data:
+        followed = item_units.follow_stock_unit(db, item, data["unit"], data.get("item_type"))
+        if followed is not None and followed != item.purchase_uom:
+            data["purchase_uom"] = item_units.require_item_unit(db, followed, field="purchase unit")
+            purchase_unit_changed = True
+    if purchase_unit_changed or unit_changed:
+        # Before anything is set, so a refusal leaves the item as it was.
+        item_units.require_purchase_size(
+            db, item, unit=data.get("unit", item.unit), purchase_uom=data.get("purchase_uom", item.purchase_uom)
+        )
 
     # Convert enums to values
     for enum_field in ["item_type", "procurement_type", "cost_method", "stocking_policy"]:

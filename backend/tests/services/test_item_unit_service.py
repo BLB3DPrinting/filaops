@@ -7,7 +7,7 @@ from decimal import Decimal as D
 import pytest
 
 from app.models.bom import BOM, BOMLine
-from app.models.inventory import Inventory, InventoryTransaction
+from app.models.inventory import Inventory, InventoryLocation, InventoryTransaction
 from app.models.product_unit import ProductUnit
 from app.models.purchase_order import PurchaseOrderLine
 from app.models.uom import UnitOfMeasure
@@ -62,6 +62,28 @@ class TestLock:
 
     def test_stock_allocated_locks_it(self, db, filament):
         db.add(Inventory(product_id=filament.id, location_id=1, on_hand_quantity=D("0"), allocated_quantity=D("2")))
+        db.flush()
+        assert units.stock_unit_lock(db, filament).locked
+
+    def test_stock_that_nets_to_zero_across_locations_locks_it(self, db, filament):
+        # +5 in one location and -5 in another summed to nothing and unlocked
+        # the unit, though each location holds stock in it.
+        second = InventoryLocation(name="Second shelf", code=f"LOCK-{filament.id}", active=True)
+        db.add(second)
+        db.flush()
+        db.add(Inventory(product_id=filament.id, location_id=1, on_hand_quantity=D("5"), allocated_quantity=D("0")))
+        db.add(Inventory(product_id=filament.id, location_id=second.id, on_hand_quantity=D("-5"),
+                         allocated_quantity=D("0")))
+        db.flush()
+        assert units.stock_unit_lock(db, filament).locked
+
+    def test_allocations_that_net_to_zero_lock_it(self, db, filament):
+        second = InventoryLocation(name="Second shelf", code=f"LOCK-A-{filament.id}", active=True)
+        db.add(second)
+        db.flush()
+        db.add(Inventory(product_id=filament.id, location_id=1, on_hand_quantity=D("0"), allocated_quantity=D("3")))
+        db.add(Inventory(product_id=filament.id, location_id=second.id, on_hand_quantity=D("0"),
+                         allocated_quantity=D("-3")))
         db.flush()
         assert units.stock_unit_lock(db, filament).locked
 
@@ -169,9 +191,17 @@ class TestPurchaseFactor:
         units.set_item_unit(db, screw, "BOX", stock_units_per_unit="10")
         assert screw.purchase_factor == D("10")
 
-    def test_a_pack_with_no_size_clears_it_when_the_purchase_unit_changes(self, db, screw):
+    def test_a_pack_with_no_size_is_refused_when_the_purchase_unit_changes(self, db, screw):
+        # Clearing the factor left cost readers taking a price per CASE as a
+        # price per EA, off by the pack size. The change is refused instead.
         screw.purchase_factor = D("12")
         screw.purchase_uom = "CASE"
+        _refused(lambda: units.sync_purchase_factor(db, screw), "Set how many EA are in one CASE")
+        assert screw.purchase_factor == D("12")
+
+    def test_no_purchase_unit_clears_it(self, db, screw):
+        screw.purchase_factor = D("12")
+        screw.purchase_uom = None
         units.sync_purchase_factor(db, screw)
         assert screw.purchase_factor is None
 
@@ -180,6 +210,41 @@ class TestPurchaseFactor:
         screw.purchase_factor = D("12")
         units.sync_purchase_factor(db, screw, purchase_unit_changed=False)
         assert screw.purchase_factor == D("12")
+
+
+class TestRequirePurchaseSize:
+    def test_a_pack_with_no_size_is_refused(self, db, screw):
+        _refused(
+            lambda: units.require_purchase_size(db, screw, purchase_uom="BOX"),
+            "Set how many EA are in one BOX", screw.sku,
+        )
+
+    def test_a_pack_with_a_size_of_its_own_passes(self, db, screw):
+        units.set_item_unit(db, screw, "BOX", stock_units_per_unit="12")
+        units.require_purchase_size(db, screw, purchase_uom="BOX")
+
+    def test_a_unit_the_table_converts_passes(self, db, filament):
+        units.require_purchase_size(db, filament, purchase_uom="LB")
+
+    def test_a_new_item_is_checked_without_an_id(self, db):
+        units.require_purchase_size(db, None, unit="G", purchase_uom="KG")
+        _refused(lambda: units.require_purchase_size(db, None, unit="EA", purchase_uom="BOX"), "one BOX")
+
+    def test_it_changes_nothing(self, db, screw):
+        with pytest.raises(ItemUnitError):
+            units.require_purchase_size(db, screw, unit="EA", purchase_uom="BOX")
+        assert screw.purchase_uom == "EA"
+
+
+class TestFollowStockUnit:
+    def test_bought_in_its_stock_unit_follows_it(self, db, screw):
+        assert units.follow_stock_unit(db, screw, "M") == "M"
+
+    def test_a_material_follows_to_kg(self, db, spool):
+        assert units.follow_stock_unit(db, spool, "G") == "KG"
+
+    def test_bought_in_another_unit_stays(self, db, filament):
+        assert units.follow_stock_unit(db, filament, "KG") is None
 
 
 # ---------------------------------------------------------------------------

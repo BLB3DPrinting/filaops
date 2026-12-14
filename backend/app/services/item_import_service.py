@@ -240,6 +240,16 @@ def import_items_from_csv(
                     )
                     if new_purchase_uom == existing.purchase_uom:
                         new_purchase_uom = None
+                if new_unit is not None and new_purchase_uom is None:
+                    followed = item_units.follow_stock_unit(db, existing, new_unit)
+                    if followed is not None and followed != existing.purchase_uom:
+                        new_purchase_uom = item_units.require_item_unit(db, followed, field="purchase unit")
+                if new_unit is not None or new_purchase_uom is not None:
+                    item_units.require_purchase_size(
+                        db, existing,
+                        unit=new_unit or existing.unit,
+                        purchase_uom=new_purchase_uom or existing.purchase_uom,
+                    )
 
                 # Update existing
                 existing.name = name
@@ -342,6 +352,8 @@ def import_items_from_csv(
                 ).upper()
                 is_raw_material = False
 
+                purchase_uom_from_file = bool(purchase_uom_value)
+
                 # Auto-detect UOMs based on item type, SKU, and category if not provided.
                 if not purchase_uom_value or not unit_value:
                     (
@@ -366,6 +378,20 @@ def import_items_from_csv(
                     purchase_uom_value or item_units.default_purchase_unit(final_unit, item_type_str),
                     field="purchase unit",
                 )
+                if not purchase_uom_from_file:
+                    # A guessed purchase unit that nothing gives a size for
+                    # (EA on an item stocked in M) gives way to the stock unit.
+                    try:
+                        item_units.require_purchase_size(
+                            db, None, unit=final_unit, purchase_uom=final_purchase_uom
+                        )
+                    except item_units.ItemUnitError:
+                        final_purchase_uom = item_units.require_item_unit(
+                            db, item_units.default_purchase_unit(final_unit, item_type_str),
+                            field="purchase unit",
+                        )
+                # Before the item is added, so a refused row adds nothing.
+                item_units.require_purchase_size(db, None, unit=final_unit, purchase_uom=final_purchase_uom)
 
                 # Get reorder point
                 reorder_point = None
