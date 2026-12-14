@@ -1,0 +1,15 @@
+# Provenance gate patterns, read by scripts/ci/check-provenance.sh.
+#
+# One fixed string per line, matched case-insensitively against the path and
+# the contents of every changed file under backend/, frontend/, install/ and
+# scripts/. Blank lines and lines starting with # are ignored.
+#
+# Source: clean-room rule 2 of the OPCERP response plan (plan v4-CR). This
+# file is the only place in the scanned paths allowed to hold these strings,
+# so the gate skips it. Change the list only with the owner's approval.
+opcerp
+webcatevan
+futureeditor
+deepseek.com
+dashscope.aliyuncs.com
+volces.com

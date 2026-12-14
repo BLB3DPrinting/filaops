@@ -141,7 +141,7 @@ jobs:
       - checkout
       - run:
           name: Test repository hardening
-          command: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity -v
+          command: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_provenance -v
 
   # Dependency audit gate: high/critical findings block; unclassified findings
   # fail closed rather than being silently ignored.
@@ -216,6 +216,24 @@ jobs:
               exit 1
             fi
             echo "No PRO code detected; public Core repo is clean."
+
+  # Provenance gate (clean-room rule 2, OPCERP response plan CR-8): changed
+  # files under backend/, frontend/, install/ and scripts/ must not name the
+  # strings in scripts/ci/provenance-patterns.txt. On main it scans the tree.
+  core-provenance:
+    executor: python-311
+    steps:
+      - checkout
+      - fetch_main
+      - run:
+          name: Check changed files for blocked provenance strings
+          command: |
+            set -euo pipefail
+            if [ "${CIRCLE_BRANCH:-}" = "main" ]; then
+              bash scripts/ci/check-provenance.sh --all
+            else
+              bash scripts/ci/check-provenance.sh origin/main
+            fi
 
   core-backend-static:
     executor: python-311
@@ -417,6 +435,7 @@ workflows:
       - core-version-parity
       - core-diff
       - core-pro-guard
+      - core-provenance
       - core-backend-static
       - core-backend-tests:
           requires:

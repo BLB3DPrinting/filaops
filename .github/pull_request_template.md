@@ -15,4 +15,5 @@
 ## Checklist
 - [ ] No secrets or business data committed
 - [ ] No PRO code in core changes
+- [ ] Implemented from plan v4-CR spec only; no third-party fork code referenced.
 - [ ] Tested on Windows (if backend/seed changes)

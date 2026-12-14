@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       - name: Test repository hardening
-        run: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity -v
+        run: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_provenance -v
 
   # Dependency audit gate: high/critical findings block; unclassified findings
   # fail closed rather than being silently ignored.
@@ -104,6 +104,28 @@ jobs:
             exit 1
           fi
           echo "No PRO code detected; public Core repo is clean."
+
+  # Provenance gate, clean-room rule 2 (CircleCI: core-provenance). Changed
+  # files under backend/, frontend/, install/ and scripts/ must not name the
+  # strings in scripts/ci/provenance-patterns.txt. On main it scans the tree.
+  core-provenance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Fetch main for diff checks
+        run: git fetch origin main:refs/remotes/origin/main
+      - name: Check changed files for blocked provenance strings
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            bash scripts/ci/check-provenance.sh --all
+          else
+            bash scripts/ci/check-provenance.sh origin/main
+          fi
 
   # Release metadata guard: every runtime and lockfile must report one version.
   core-version-parity:
