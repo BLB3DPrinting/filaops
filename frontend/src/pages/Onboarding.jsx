@@ -2,17 +2,20 @@
  * First-Time Onboarding Wizard
  *
  * Multi-step wizard for new FilaOps installations:
- * 1. Admin account creation (+ currency / locale)
- * 2. Load example data
- * 3. CSV import for products
- * 4. CSV import for customers
- * 5. CSV import for orders
- * 6. CSV import for inventory (optional)
- * 7. Connect your first printer (optional)
- * 8. Complete - redirect to dashboard
+ * 1. Select your language (components/onboarding/LanguageStep)
+ * 2. Admin account creation (+ currency / locale)
+ * 3. Load example data
+ * 4. CSV import for products
+ * 5. CSV import for customers
+ * 6. CSV import for orders
+ * 7. CSV import for inventory (optional)
+ * 8. Connect your first printer (optional)
+ * 9. Complete - redirect to dashboard
  */
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import LanguageStep from "../components/onboarding/LanguageStep";
 import { API_URL } from "../config/api";
 import { errorMessageFromResponse, messageForCaughtError } from "../lib/responseError";
 
@@ -27,14 +30,15 @@ const ACCOUNT_FIELD_LABELS = {
 };
 
 const STEPS = {
-  ACCOUNT: 1,
-  EXAMPLE_DATA: 2,
-  PRODUCTS: 3,
-  CUSTOMERS: 4,
-  ORDERS: 5,
-  INVENTORY: 6,
-  PRINTER: 7,
-  COMPLETE: 8,
+  LANGUAGE: 1,
+  ACCOUNT: 2,
+  EXAMPLE_DATA: 3,
+  PRODUCTS: 4,
+  CUSTOMERS: 5,
+  ORDERS: 6,
+  INVENTORY: 7,
+  PRINTER: 8,
+  COMPLETE: 9,
 };
 
 // Community-tier brands (no PRO required).  Must stay in sync with
@@ -77,7 +81,8 @@ const COMMON_LOCALES = [
 
 export default function Onboarding() {
   const navigate = useNavigate();
-  const [currentStep, setCurrentStep] = useState(STEPS.ACCOUNT);
+  const { t } = useTranslation("onboarding");
+  const [currentStep, setCurrentStep] = useState(STEPS.LANGUAGE);
   const advanceTimeoutRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -541,8 +546,15 @@ export default function Onboarding() {
     setCurrentStep(STEPS.COMPLETE);
   };
 
+  const handleLanguageContinue = (locale) => {
+    // The chosen language is saved as the company locale with the account
+    // step's settings PATCH below.
+    setAccountData((prev) => ({ ...prev, locale }));
+    setCurrentStep(STEPS.ACCOUNT);
+  };
+
   const prevStep = () => {
-    if (currentStep > STEPS.ACCOUNT) {
+    if (currentStep > STEPS.LANGUAGE) {
       if (advanceTimeoutRef.current) {
         clearTimeout(advanceTimeoutRef.current);
         advanceTimeoutRef.current = null;
@@ -570,6 +582,8 @@ export default function Onboarding() {
 
   const getStepTitle = () => {
     switch (currentStep) {
+      case STEPS.LANGUAGE:
+        return t("language.title");
       case STEPS.ACCOUNT:
         return "Create Admin Account";
       case STEPS.EXAMPLE_DATA:
@@ -596,7 +610,7 @@ export default function Onboarding() {
   };
 
   const getTotalSteps = () => {
-    return 8;
+    return 9;
   };
 
   return (
@@ -626,6 +640,7 @@ export default function Onboarding() {
             {getStepTitle()}
           </h1>
           <p style={{ color: 'var(--text-secondary)' }}>
+            {currentStep === STEPS.LANGUAGE && t("language.subtitle")}
             {currentStep === STEPS.ACCOUNT &&
               "Create your admin account to get started"}
             {currentStep === STEPS.EXAMPLE_DATA &&
@@ -654,7 +669,15 @@ export default function Onboarding() {
 
         {/* Step Content */}
         <div className="rounded-xl p-6" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-          {/* Step 1: Account Creation + Currency/Locale */}
+          {/* Step 1: Language */}
+          {currentStep === STEPS.LANGUAGE && (
+            <LanguageStep
+              locale={accountData.locale}
+              onContinue={handleLanguageContinue}
+            />
+          )}
+
+          {/* Step 2: Account Creation + Currency/Locale */}
           {currentStep === STEPS.ACCOUNT && (
             <form onSubmit={handleCreateAccount} className="space-y-4">
               <div>
@@ -860,7 +883,7 @@ export default function Onboarding() {
             </form>
           )}
 
-          {/* Step 2: Example Data */}
+          {/* Step 3: Example Data */}
           {currentStep === STEPS.EXAMPLE_DATA && (
             <div className="space-y-6">
               <div className="rounded-lg p-4" style={{ backgroundColor: 'rgba(2, 109, 248, 0.1)', border: '1px solid rgba(2, 109, 248, 0.3)' }}>
@@ -975,7 +998,7 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* Step 3: Products Import */}
+          {/* Step 4: Products Import */}
           {currentStep === STEPS.PRODUCTS && (
             <div className="space-y-4">
               <div>
@@ -1042,7 +1065,7 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* Step 4: Customers Import */}
+          {/* Step 5: Customers Import */}
           {currentStep === STEPS.CUSTOMERS && (
             <div className="space-y-4">
               <div>
@@ -1104,7 +1127,7 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* Step 5: Orders Import */}
+          {/* Step 6: Orders Import */}
           {currentStep === STEPS.ORDERS && (
             <div className="space-y-4">
               <div>
@@ -1197,7 +1220,7 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* Step 6: Inventory Import (Optional) */}
+          {/* Step 7: Inventory Import (Optional) */}
           {currentStep === STEPS.INVENTORY && (
             <div className="space-y-4">
               <div>
@@ -1263,7 +1286,7 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* Step 7: Connect First Printer (Optional) */}
+          {/* Step 8: Connect First Printer (Optional) */}
           {currentStep === STEPS.PRINTER && (
             <div className="space-y-4">
               <div className="rounded-lg p-4" style={{ backgroundColor: 'rgba(2, 109, 248, 0.1)', border: '1px solid rgba(2, 109, 248, 0.3)' }}>
@@ -1453,7 +1476,7 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* Step 8: Complete */}
+          {/* Step 9: Complete */}
           {currentStep === STEPS.COMPLETE && (
             <div className="text-center space-y-6">
               <div className="text-6xl mb-4">🎉</div>

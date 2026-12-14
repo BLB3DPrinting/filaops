@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation, Trans } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { API_URL } from "../../config/api";
 import { useToast } from "../../components/Toast";
@@ -9,11 +10,13 @@ import { formatPhoneNumber, timezoneOptions } from "../../components/settings/co
 import { currencyOptions, localeOptions } from "../../components/settings/i18nConstants";
 import { useLocale } from "../../contexts/LocaleContext";
 import LicenseSection from "../../components/LicenseSection";
+import LanguageSettingField from "../../components/settings/LanguageSettingField";
 import QualitySettingsSection from "../../components/settings/QualitySettingsSection";
 import SerialNumberSettingsSection from "../../components/settings/SerialNumberSettingsSection";
 import { useApp } from "../../contexts/AppContext";
 
 const AdminSettings = () => {
+  const { t } = useTranslation("settings");
   const api = useApi();
   const toast = useToast();
   const { smtpConfigured } = useApp();
@@ -121,7 +124,7 @@ const AdminSettings = () => {
         auto_dispatch: Boolean(data.auto_dispatch),
       });
     } catch (error) {
-      toast.error("Failed to load settings: " + error.message);
+      toast.error(t("page.loadFailed", { message: error.message }));
     } finally {
       setLoading(false);
     }
@@ -160,9 +163,9 @@ const AdminSettings = () => {
       setSettings(data);
       // Push locale changes so all components reflect immediately without reload
       updateLocaleSettings({ currency_code: data.currency_code, locale: data.locale });
-      toast.success("Settings saved successfully!");
+      toast.success(t("page.saved"));
     } catch (error) {
-      toast.error("Failed to save settings: " + error.message);
+      toast.error(t("page.saveFailed", { message: error.message }));
     } finally {
       setSaving(false);
     }
@@ -189,9 +192,9 @@ const AdminSettings = () => {
       });
       setNewTaxRate({ name: "", rate_percent: "", is_default: false });
       await fetchTaxRates();
-      toast.success("Tax rate added");
+      toast.success(t("taxRates.added"));
     } catch (err) {
-      toast.error("Failed to add tax rate: " + err.message);
+      toast.error(t("taxRates.addFailed", { message: err.message }));
     } finally {
       setSavingTaxRate(false);
     }
@@ -202,7 +205,7 @@ const AdminSettings = () => {
       await api.patch(`/api/v1/tax-rates/${id}`, { is_default: true });
       await fetchTaxRates();
     } catch (err) {
-      toast.error("Failed to update: " + err.message);
+      toast.error(t("taxRates.updateFailed", { message: err.message }));
     }
   };
 
@@ -210,9 +213,9 @@ const AdminSettings = () => {
     try {
       await api.delete(`/api/v1/tax-rates/${id}`);
       await fetchTaxRates();
-      toast.success("Tax rate deactivated");
+      toast.success(t("taxRates.deactivated"));
     } catch (err) {
-      toast.error("Failed to deactivate: " + err.message);
+      toast.error(t("taxRates.deactivateFailed", { message: err.message }));
     }
   };
 
@@ -235,41 +238,41 @@ const AdminSettings = () => {
       });
 
       if (response.ok) {
-        toast.success("Logo uploaded successfully!");
+        toast.success(t("logo.uploaded"));
         fetchSettings();
       } else {
         const errData = await response.json();
-        toast.error(errData.detail || "Failed to upload logo");
+        toast.error(errData.detail || t("logo.uploadFailedGeneric"));
       }
     } catch (error) {
-      toast.error("Failed to upload logo: " + error.message);
+      toast.error(t("logo.uploadFailed", { message: error.message }));
     } finally {
       setUploadingLogo(false);
     }
   };
 
   const handleLogoDelete = async () => {
-    if (!confirm("Are you sure you want to delete the company logo?")) return;
+    if (!confirm(t("logo.confirmDelete"))) return;
 
     try {
       await api.del(`/api/v1/settings/company/logo`);
-      toast.success("Logo deleted successfully!");
+      toast.success(t("logo.deleted"));
       fetchSettings();
     } catch (error) {
-      toast.error("Failed to delete logo: " + error.message);
+      toast.error(t("logo.deleteFailed", { message: error.message }));
     }
   };
 
   if (loading) {
-    return <div className="p-6 text-white">Loading...</div>;
+    return <div className="p-6 text-white">{t("page.loading")}</div>;
   }
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Company Settings</h1>
+        <h1 className="text-3xl font-bold text-white mb-2">{t("page.title")}</h1>
         <p className="text-gray-400">
-          Configure your company information, logo, and tax settings
+          {t("page.subtitle")}
         </p>
       </div>
 
@@ -279,10 +282,9 @@ const AdminSettings = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
           </svg>
           <div>
-            <h3 className="text-sm font-medium text-amber-400">Email (SMTP) Not Configured</h3>
+            <h3 className="text-sm font-medium text-amber-400">{t("smtp.title")}</h3>
             <p className="text-sm text-amber-400/80 mt-1">
-              Forgot-password requests can't be emailed, so they stay pending. To help a team member who is locked out, use Reset PW on the Team Members page. Customer portal accounts can't reset a password until email is set up.
-              Set SMTP_USER, SMTP_PASSWORD and ADMIN_APPROVAL_EMAIL (a real administrator's address, not admin@example.com) in your .env file to enable email-based password resets with admin approval.
+              {t("smtp.body")}
             </p>
           </div>
         </div>
@@ -292,14 +294,14 @@ const AdminSettings = () => {
         {/* Company Logo */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-4">
-            Company Logo
+            {t("logo.title")}
           </h2>
           <div className="flex items-center gap-6">
             {settings?.has_logo ? (
               <div className="relative">
                 <img
                   src={`${API_URL}/api/v1/settings/company/logo?revision=${encodeURIComponent(settings.updated_at)}`}
-                  alt="Company Logo"
+                  alt={t("logo.alt")}
                   className="w-32 h-32 object-contain bg-gray-700 rounded-lg"
                 />
                 <button
@@ -312,7 +314,7 @@ const AdminSettings = () => {
               </div>
             ) : (
               <div className="w-32 h-32 bg-gray-700 rounded-lg flex items-center justify-center text-gray-500">
-                No Logo
+                {t("logo.none")}
               </div>
             )}
             <div>
@@ -330,13 +332,13 @@ const AdminSettings = () => {
                 className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white px-4 py-2 rounded-lg transition-colors"
               >
                 {uploadingLogo
-                  ? "Uploading..."
+                  ? t("logo.uploading")
                   : settings?.has_logo
-                  ? "Change Logo"
-                  : "Upload Logo"}
+                  ? t("logo.change")
+                  : t("logo.upload")}
               </button>
               <p className="text-sm text-gray-400 mt-2">
-                PNG, JPEG, GIF, or WebP. Max 2MB.
+                {t("logo.formats")}
               </p>
             </div>
           </div>
@@ -345,12 +347,12 @@ const AdminSettings = () => {
         {/* Company Information */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-4">
-            Company Information
+            {t("company.title")}
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Company Name
+                {t("company.name")}
               </label>
               <input
                 type="text"
@@ -358,13 +360,13 @@ const AdminSettings = () => {
                 value={form.company_name}
                 onChange={handleChange}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="Your Company Name"
+                placeholder={t("company.companyNamePlaceholder")}
               />
             </div>
 
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Address Line 1
+                {t("company.addressLine1")}
               </label>
               <input
                 type="text"
@@ -372,13 +374,13 @@ const AdminSettings = () => {
                 value={form.company_address_line1}
                 onChange={handleChange}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="123 Main Street"
+                placeholder={t("company.addressLine1Placeholder")}
               />
             </div>
 
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Address Line 2
+                {t("company.addressLine2")}
               </label>
               <input
                 type="text"
@@ -386,13 +388,13 @@ const AdminSettings = () => {
                 value={form.company_address_line2}
                 onChange={handleChange}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="Suite 100"
+                placeholder={t("company.addressLine2Placeholder")}
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                City
+                {t("company.city")}
               </label>
               <input
                 type="text"
@@ -405,7 +407,7 @@ const AdminSettings = () => {
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                State
+                {t("company.state")}
               </label>
               <input
                 type="text"
@@ -413,13 +415,13 @@ const AdminSettings = () => {
                 value={form.company_state}
                 onChange={handleChange}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="TX"
+                placeholder={t("company.statePlaceholder")}
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                ZIP Code
+                {t("company.zip")}
               </label>
               <input
                 type="text"
@@ -432,7 +434,7 @@ const AdminSettings = () => {
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Country
+                {t("company.country")}
               </label>
               <input
                 type="text"
@@ -445,7 +447,7 @@ const AdminSettings = () => {
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Timezone
+                {t("company.timezone")}
               </label>
               <select
                 name="timezone"
@@ -460,13 +462,13 @@ const AdminSettings = () => {
                 ))}
               </select>
               <p className="text-sm text-gray-400 mt-1">
-                Used for date/time displays in reports and charts
+                {t("company.timezoneHelp")}
               </p>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Phone
+                {t("company.phone")}
               </label>
               <input
                 type="tel"
@@ -479,13 +481,13 @@ const AdminSettings = () => {
                   }))
                 }
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="(555) 123-4567"
+                placeholder={t("company.phonePlaceholder")}
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Email
+                {t("company.email")}
               </label>
               <input
                 type="email"
@@ -493,13 +495,13 @@ const AdminSettings = () => {
                 value={form.company_email}
                 onChange={handleChange}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="info@yourcompany.com"
+                placeholder={t("company.emailPlaceholder")}
               />
             </div>
 
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Website
+                {t("company.website")}
               </label>
               <input
                 type="url"
@@ -507,7 +509,7 @@ const AdminSettings = () => {
                 value={form.company_website}
                 onChange={handleChange}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="https://yourcompany.com"
+                placeholder={t("company.websitePlaceholder")}
               />
             </div>
           </div>
@@ -516,15 +518,15 @@ const AdminSettings = () => {
         {/* Regional Settings */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-1">
-            Regional Settings
+            {t("regional.title")}
           </h2>
           <p className="text-sm text-gray-400 mb-4">
-            Controls how currency amounts and numbers are displayed across the entire application.
+            {t("regional.intro")}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Currency
+                {t("regional.currency")}
               </label>
               <select
                 name="currency_code"
@@ -539,7 +541,7 @@ const AdminSettings = () => {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Number &amp; Date Format
+                {t("regional.numberDateFormat")}
               </label>
               <select
                 name="locale"
@@ -552,16 +554,20 @@ const AdminSettings = () => {
                 ))}
               </select>
               <p className="text-xs text-gray-500 mt-1">
-                Controls decimal separators, thousands separators, and date formats.
+                {t("regional.numberDateHelp")}
               </p>
             </div>
+            <LanguageSettingField
+              locale={form.locale}
+              onLocaleChange={(locale) => setForm((prev) => ({ ...prev, locale }))}
+            />
           </div>
         </div>
 
         {/* Tax Settings */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-4">
-            Tax Settings
+            {t("tax.title")}
           </h2>
           <div className="space-y-4">
             <div className="flex items-center gap-3">
@@ -574,7 +580,7 @@ const AdminSettings = () => {
                 className="w-5 h-5 rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
               />
               <label htmlFor="tax_enabled" className="text-white">
-                Enable sales tax on quotes
+                {t("tax.enable")}
               </label>
             </div>
 
@@ -582,7 +588,7 @@ const AdminSettings = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-8">
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-1">
-                    Tax Rate (%)
+                    {t("tax.rate")}
                   </label>
                   <input
                     type="number"
@@ -596,13 +602,13 @@ const AdminSettings = () => {
                     placeholder="8.25"
                   />
                   <p className="text-sm text-gray-400 mt-1">
-                    e.g., 8.25 for 8.25% tax
+                    {t("tax.rateHelp")}
                   </p>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-1">
-                    Tax Name
+                    {t("tax.name")}
                   </label>
                   <input
                     type="text"
@@ -610,13 +616,13 @@ const AdminSettings = () => {
                     value={form.tax_name}
                     onChange={handleChange}
                     className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                    placeholder="Sales Tax"
+                    placeholder={t("tax.namePlaceholder")}
                   />
                 </div>
 
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-300 mb-1">
-                    Tax Registration Number (optional)
+                    {t("tax.registration")}
                   </label>
                   <input
                     type="text"
@@ -624,7 +630,7 @@ const AdminSettings = () => {
                     value={form.tax_registration_number}
                     onChange={handleChange}
                     className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                    placeholder="Your tax ID or VAT number"
+                    placeholder={t("tax.registrationPlaceholder")}
                   />
                 </div>
               </div>
@@ -634,9 +640,9 @@ const AdminSettings = () => {
 
         {/* Tax Rate Management */}
         <div className="bg-gray-800 rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-white mb-1">Tax Rates</h2>
+          <h2 className="text-xl font-semibold text-white mb-1">{t("taxRates.title")}</h2>
           <p className="text-sm text-gray-400 mb-4">
-            Named tax rates (GST, QST, VAT). When 2+ rates exist, quotes show a dropdown selector.
+            {t("taxRates.intro")}
           </p>
 
           {/* Existing rates */}
@@ -646,9 +652,9 @@ const AdminSettings = () => {
                 <div key={tr.id} className="flex items-center justify-between bg-gray-700 rounded-lg px-4 py-2">
                   <div className="flex items-center gap-3">
                     <span className="text-white font-medium">{tr.name}</span>
-                    <span className="text-gray-300 text-sm">{tr.rate_percent.toFixed(2)}%</span>
+                    <span className="text-gray-300 text-sm">{t("taxRates.ratePercent", { rate: tr.rate_percent.toFixed(2) })}</span>
                     {tr.is_default && (
-                      <span className="text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full">Default</span>
+                      <span className="text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full">{t("taxRates.default")}</span>
                     )}
                   </div>
                   <div className="flex gap-2">
@@ -658,7 +664,7 @@ const AdminSettings = () => {
                         onClick={() => handleSetDefault(tr.id)}
                         className="text-xs text-blue-400 hover:text-blue-300"
                       >
-                        Set default
+                        {t("taxRates.setDefault")}
                       </button>
                     )}
                     <button
@@ -666,7 +672,7 @@ const AdminSettings = () => {
                       onClick={() => handleDeleteTaxRate(tr.id)}
                       className="text-xs text-red-400 hover:text-red-300"
                     >
-                      Remove
+                      {t("taxRates.remove")}
                     </button>
                   </div>
                 </div>
@@ -677,17 +683,17 @@ const AdminSettings = () => {
           {/* Add rate form */}
           <form onSubmit={handleAddTaxRate} className="flex flex-wrap gap-3 items-end">
             <div>
-              <label className="block text-xs text-gray-400 mb-1">Name</label>
+              <label className="block text-xs text-gray-400 mb-1">{t("taxRates.name")}</label>
               <input
                 type="text"
                 value={newTaxRate.name}
                 onChange={(e) => setNewTaxRate((r) => ({ ...r, name: e.target.value }))}
-                placeholder="e.g. GST"
+                placeholder={t("taxRates.namePlaceholder")}
                 className="bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm w-36"
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-400 mb-1">Rate (%)</label>
+              <label className="block text-xs text-gray-400 mb-1">{t("taxRates.rateLabel")}</label>
               <input
                 type="number"
                 step="0.001"
@@ -707,14 +713,14 @@ const AdminSettings = () => {
                 onChange={(e) => setNewTaxRate((r) => ({ ...r, is_default: e.target.checked }))}
                 className="w-4 h-4"
               />
-              <label htmlFor="new_tr_default" className="text-sm text-gray-300">Default</label>
+              <label htmlFor="new_tr_default" className="text-sm text-gray-300">{t("taxRates.default")}</label>
             </div>
             <button
               type="submit"
               disabled={savingTaxRate}
               className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-lg disabled:opacity-50"
             >
-              {savingTaxRate ? "Adding…" : "Add Rate"}
+              {savingTaxRate ? t("taxRates.adding") : t("taxRates.add")}
             </button>
           </form>
         </div>
@@ -722,12 +728,12 @@ const AdminSettings = () => {
         {/* Quote Settings */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-4">
-            Quote Settings
+            {t("quote.title")}
           </h2>
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Default Quote Validity (days)
+                {t("quote.validity")}
               </label>
               <input
                 type="number"
@@ -742,7 +748,7 @@ const AdminSettings = () => {
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Quote Terms & Conditions
+                {t("quote.terms")}
               </label>
               <textarea
                 name="quote_terms"
@@ -750,16 +756,16 @@ const AdminSettings = () => {
                 onChange={handleChange}
                 rows={4}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="Enter your standard terms and conditions..."
+                placeholder={t("quote.termsPlaceholder")}
               />
               <p className="text-sm text-gray-400 mt-1">
-                Displayed on quote PDFs
+                {t("quote.termsHelp")}
               </p>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Quote Footer Message
+                {t("quote.footer")}
               </label>
               <textarea
                 name="quote_footer"
@@ -767,7 +773,7 @@ const AdminSettings = () => {
                 onChange={handleChange}
                 rows={2}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white"
-                placeholder="Thank you for your business! Contact us at..."
+                placeholder={t("quote.footerPlaceholder")}
               />
             </div>
           </div>
@@ -775,13 +781,13 @@ const AdminSettings = () => {
 
         {/* Pricing Settings */}
         <div className="bg-gray-800 rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-white mb-1">Pricing</h2>
+          <h2 className="text-xl font-semibold text-white mb-1">{t("pricing.title")}</h2>
           <p className="text-sm text-gray-400 mb-4">
-            Default target margin used by the &quot;Suggest Prices&quot; tool on the Items page.
+            {t("pricing.intro")}
           </p>
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-1">
-              Default Target Margin (%)
+              {t("pricing.margin")}
             </label>
             <input
               type="number"
@@ -795,7 +801,7 @@ const AdminSettings = () => {
               placeholder="71.43"
             />
             <p className="text-sm text-gray-500 mt-1">
-              71.43% margin = 3.5x markup. Formula: price = cost / (1 - margin% / 100)
+              {t("pricing.marginHelp")}
             </p>
           </div>
         </div>
@@ -803,16 +809,15 @@ const AdminSettings = () => {
         {/* Business Hours Settings */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-4">
-            Business Hours (Production Operations)
+            {t("hours.title")}
           </h2>
           <p className="text-sm text-gray-400 mb-4">
-            Configure default business hours for non-printer operations. These hours apply to all work centers except printer pools.
-            Printer pools run 20 hours/day (4am-12am, daily) and are not affected by these settings.
+            {t("hours.intro")}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Start Time (Hour)
+                {t("hours.start")}
               </label>
               <input
                 type="number"
@@ -825,13 +830,13 @@ const AdminSettings = () => {
                 placeholder="8"
               />
               <p className="text-sm text-gray-400 mt-1">
-                0-23 (e.g., 8 for 8am)
+                {t("hours.startHelp")}
               </p>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                End Time (Hour)
+                {t("hours.end")}
               </label>
               <input
                 type="number"
@@ -844,13 +849,13 @@ const AdminSettings = () => {
                 placeholder="16"
               />
               <p className="text-sm text-gray-400 mt-1">
-                0-23 (e.g., 16 for 4pm)
+                {t("hours.endHelp")}
               </p>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Days Per Week
+                {t("hours.daysPerWeek")}
               </label>
               <input
                 type="number"
@@ -863,13 +868,13 @@ const AdminSettings = () => {
                 placeholder="5"
               />
               <p className="text-sm text-gray-400 mt-1">
-                1-7 (default: 5 for Mon-Fri)
+                {t("hours.daysPerWeekHelp")}
               </p>
             </div>
           </div>
           <div className="mt-4">
             <label className="block text-sm font-medium text-gray-300 mb-1">
-              Work Days (comma-separated)
+              {t("hours.workDays")}
             </label>
             <input
               type="text"
@@ -880,16 +885,16 @@ const AdminSettings = () => {
               placeholder="0,1,2,3,4"
             />
             <p className="text-sm text-gray-400 mt-1">
-              0=Monday, 1=Tuesday, ..., 6=Sunday. Example: "0,1,2,3,4" for Mon-Fri
+              {t("hours.workDaysHelp")}
             </p>
           </div>
         </div>
 
         {/* Dispatch Settings — SCHED-3 */}
         <div className="bg-gray-800 rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-white mb-1">Dispatch Settings</h2>
+          <h2 className="text-xl font-semibold text-white mb-1">{t("dispatch.title")}</h2>
           <p className="text-sm text-gray-400 mb-4">
-            Control how the Command Center assigns work to idle printers.
+            {t("dispatch.intro")}
           </p>
           <div className="flex items-start gap-4">
             <label className="relative inline-flex items-center cursor-pointer mt-0.5">
@@ -904,17 +909,18 @@ const AdminSettings = () => {
             </label>
             <div>
               <div className="text-sm font-medium text-white">
-                Auto-dispatch suggestions
+                {t("dispatch.autoTitle")}
               </div>
               <p className="text-sm text-gray-400 mt-0.5">
-                When enabled, the Command Center automatically confirms the top-ranked job for
-                each idle printer on every refresh cycle. Suggestions with a maintenance warning
-                are <span className="text-amber-400 font-medium">never</span> auto-confirmed —
-                those always require operator review.
+                <Trans
+                  t={t}
+                  i18nKey="dispatch.autoHelp"
+                  components={[<span key="never" className="text-amber-400 font-medium" />]}
+                />
               </p>
               {form.auto_dispatch && (
                 <p className="text-xs text-blue-400/80 mt-1.5 bg-blue-500/10 border border-blue-500/20 rounded px-2 py-1">
-                  Auto-dispatch is ON. Operators can still confirm or re-assign any job manually.
+                  {t("dispatch.autoOn")}
                 </p>
               )}
             </div>
@@ -933,18 +939,20 @@ const AdminSettings = () => {
             sign-post pointing to the new home. */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-2">
-            AI Configuration
+            {t("aiConfig.title")}
           </h2>
           <p className="text-sm text-gray-400">
-            AI provider setup (Anthropic, Ollama) moved to the new{" "}
-            <Link
-              to="/admin/integrations"
-              className="text-blue-400 hover:text-blue-300 underline"
-            >
-              Integrations
-            </Link>
-            {" "}page, where it lives alongside Shopify, QuickBooks, and other
-            connector configuration. API keys are now encrypted at rest.
+            <Trans
+              t={t}
+              i18nKey="aiConfig.body"
+              components={[
+                <Link
+                  key="integrations"
+                  to="/admin/integrations"
+                  className="text-blue-400 hover:text-blue-300 underline"
+                />,
+              ]}
+            />
           </p>
         </div>
 
@@ -954,13 +962,13 @@ const AdminSettings = () => {
         {/* Version & Updates */}
         <div className="bg-gray-800 rounded-lg p-6">
           <h2 className="text-xl font-semibold text-white mb-4">
-            Version & Updates
+            {t("updates.title")}
           </h2>
           <div className="space-y-4">
             <div>
-              <p className="text-sm text-gray-400 mb-2">Current Version</p>
+              <p className="text-sm text-gray-400 mb-2">{t("updates.current")}</p>
               <p className="text-lg font-semibold text-white">
-                v{formatVersion(currentVersion)}
+                {t("updates.version", { version: formatVersion(currentVersion) })}
               </p>
             </div>
 
@@ -972,31 +980,31 @@ const AdminSettings = () => {
               // install method so a customer support screenshot includes
               // enough context to identify the deployment shape.
               <div>
-                <p className="text-sm text-gray-400 mb-2">Update Channel</p>
+                <p className="text-sm text-gray-400 mb-2">{t("updates.channel")}</p>
                 <p className="text-sm text-gray-300">
-                  This is a desktop install. Updates download and install
-                  automatically through the FilaOps app — open the tray icon
-                  and choose <strong>Check for Updates</strong> if you want to
-                  upgrade now. FilaOps restarts itself once the update
-                  finishes.
+                  <Trans
+                    t={t}
+                    i18nKey="updates.desktopHelp"
+                    components={[<strong key="check" />]}
+                  />
                 </p>
               </div>
             ) : (
               <>
                 {latestVersion && (
                   <div>
-                    <p className="text-sm text-gray-400 mb-2">Latest Version</p>
+                    <p className="text-sm text-gray-400 mb-2">{t("updates.latestVersion")}</p>
                     <div className="flex items-center gap-3">
                       <p className="text-lg font-semibold text-white">
-                        v{formatVersion(latestVersion)}
+                        {t("updates.version", { version: formatVersion(latestVersion) })}
                       </p>
                       {updateAvailable ? (
                         <span className="px-2 py-1 bg-blue-600 text-blue-100 text-xs rounded-md">
-                          Update Available
+                          {t("updates.updateAvailable")}
                         </span>
                       ) : (
                         <span className="px-2 py-1 bg-green-600 text-green-100 text-xs rounded-md">
-                          Up to Date
+                          {t("updates.upToDate")}
                         </span>
                       )}
                     </div>
@@ -1012,18 +1020,18 @@ const AdminSettings = () => {
                       setCheckingManually(false);
                       if (updateAvailable) {
                         toast.success(
-                          `Update available: v${formatVersion(latestVersion)}`
+                          t("updates.available", { version: formatVersion(latestVersion) })
                         );
                       } else {
-                        toast.success("You're running the latest version!");
+                        toast.success(t("updates.runningLatest"));
                       }
                     }}
                     disabled={checkingUpdate || checkingManually}
                     className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white px-4 py-2 rounded-lg transition-colors text-sm"
                   >
                     {checkingUpdate || checkingManually
-                      ? "Checking..."
-                      : "Check for Updates"}
+                      ? t("updates.checking")
+                      : t("updates.check")}
                   </button>
                   {latestVersion && updateAvailable && (
                     <a
@@ -1034,7 +1042,7 @@ const AdminSettings = () => {
                       rel="noopener noreferrer"
                       className="text-blue-400 hover:text-blue-300 text-sm underline"
                     >
-                      View Release Notes
+                      {t("updates.releaseNotes")}
                     </a>
                   )}
                 </div>
@@ -1050,7 +1058,7 @@ const AdminSettings = () => {
             disabled={saving}
             className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white font-semibold px-6 py-3 rounded-lg transition-colors"
           >
-            {saving ? "Saving..." : "Save Settings"}
+            {saving ? t("page.saving") : t("page.save")}
           </button>
         </div>
       </form>

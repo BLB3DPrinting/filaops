@@ -1,0 +1,213 @@
+{
+  "aiConfig": {
+    "body": "AI provider setup (Anthropic, Ollama) moved to the new <0>Integrations</0> page, where it lives alongside Shopify, QuickBooks, and other connector configuration. API keys are now encrypted at rest.",
+    "title": "AI Configuration"
+  },
+  "company": {
+    "addressLine1": "Address Line 1",
+    "addressLine1Placeholder": "123 Main Street",
+    "addressLine2": "Address Line 2",
+    "addressLine2Placeholder": "Suite 100",
+    "city": "City",
+    "companyNamePlaceholder": "Your Company Name",
+    "country": "Country",
+    "email": "Email",
+    "emailPlaceholder": "info@yourcompany.com",
+    "name": "Company Name",
+    "phone": "Phone",
+    "phonePlaceholder": "(555) 123-4567",
+    "state": "State",
+    "statePlaceholder": "TX",
+    "timezone": "Timezone",
+    "timezoneHelp": "Used for date/time displays in reports and charts",
+    "title": "Company Information",
+    "website": "Website",
+    "websitePlaceholder": "https://yourcompany.com",
+    "zip": "ZIP Code"
+  },
+  "dispatch": {
+    "autoHelp": "When enabled, the Command Center automatically confirms the top-ranked job for each idle printer on every refresh cycle. Suggestions with a maintenance warning are <0>never</0> auto-confirmed — those always require operator review.",
+    "autoOn": "Auto-dispatch is ON. Operators can still confirm or re-assign any job manually.",
+    "autoTitle": "Auto-dispatch suggestions",
+    "intro": "Control how the Command Center assigns work to idle printers.",
+    "title": "Dispatch Settings"
+  },
+  "hours": {
+    "daysPerWeek": "Days Per Week",
+    "daysPerWeekHelp": "1-7 (default: 5 for Mon-Fri)",
+    "end": "End Time (Hour)",
+    "endHelp": "0-23 (e.g., 16 for 4pm)",
+    "intro": "Configure default business hours for non-printer operations. These hours apply to all work centers except printer pools. Printer pools run 20 hours/day (4am-12am, daily) and are not affected by these settings.",
+    "start": "Start Time (Hour)",
+    "startHelp": "0-23 (e.g., 8 for 8am)",
+    "title": "Business Hours (Production Operations)",
+    "workDays": "Work Days (comma-separated)",
+    "workDaysHelp": "0=Monday, 1=Tuesday, ..., 6=Sunday. Example: \"0,1,2,3,4\" for Mon-Fri"
+  },
+  "license": {
+    "edition": "Edition",
+    "featuresEnabled_one": "{{count}} feature enabled",
+    "featuresEnabled_other": "{{count}} features enabled",
+    "loading": "Loading license info…",
+    "manageSubscription": "Manage Subscription ↗",
+    "openFailed": "Failed to open subscription portal: {{message}}",
+    "openFailedGeneric": "Could not open subscription portal",
+    "opening": "Opening…",
+    "popupBlocked": "Popup blocked — please allow popups to open the subscription portal",
+    "portalHelp": "Opens the secure Stripe portal in a new tab",
+    "price": "$49 / month",
+    "tierCommunity": "Community",
+    "tierEnterprise": "Enterprise",
+    "tierProfessional": "Professional",
+    "title": "License",
+    "unlock": "Unlock the B2B Portal, Quote Engine, GL Accounting, Schedule C reports, Shopify sync, and QuickBooks export.",
+    "upgrade": "Upgrade to PRO"
+  },
+  "logo": {
+    "alt": "Company Logo",
+    "change": "Change Logo",
+    "confirmDelete": "Are you sure you want to delete the company logo?",
+    "deleteFailed": "Failed to delete logo: {{message}}",
+    "deleted": "Logo deleted successfully!",
+    "formats": "PNG, JPEG, GIF, or WebP. Max 2MB.",
+    "none": "No Logo",
+    "title": "Company Logo",
+    "upload": "Upload Logo",
+    "uploadFailed": "Failed to upload logo: {{message}}",
+    "uploadFailedGeneric": "Failed to upload logo",
+    "uploaded": "Logo uploaded successfully!",
+    "uploading": "Uploading..."
+  },
+  "page": {
+    "loadFailed": "Failed to load settings: {{message}}",
+    "loading": "Loading...",
+    "save": "Save Settings",
+    "saveFailed": "Failed to save settings: {{message}}",
+    "saved": "Settings saved successfully!",
+    "saving": "Saving...",
+    "subtitle": "Configure your company information, logo, and tax settings",
+    "title": "Company Settings"
+  },
+  "pricing": {
+    "intro": "Default target margin used by the \"Suggest Prices\" tool on the Items page.",
+    "margin": "Default Target Margin (%)",
+    "marginHelp": "71.43% margin = 3.5x markup. Formula: price = cost / (1 - margin% / 100)",
+    "title": "Pricing"
+  },
+  "quality": {
+    "gate": {
+      "block": {
+        "desc": "Reject the pass unless every characteristic is measured and in spec.",
+        "label": "Block"
+      },
+      "off": {
+        "desc": "Record results; never block. No enforcement.",
+        "label": "Off"
+      },
+      "warn": {
+        "desc": "Flag an incomplete or out-of-spec pass, but allow it.",
+        "label": "Warn"
+      }
+    },
+    "gateHelp": "What happens when a pass is recorded against an incomplete or out-of-spec inspection. Only applies in Full mode.",
+    "gateTitle": "Inspection Gate",
+    "intro": "Choose how much quality rigor this shop runs. Casual shops can leave it off or basic; regulated shops turn on full inspection.",
+    "loading": "Loading quality settings…",
+    "modes": {
+      "basic": {
+        "desc": "Simple pass / fail + notes on a work order. The historical behavior.",
+        "label": "Basic"
+      },
+      "full": {
+        "desc": "Plan-driven inspection: characteristics, measurements, defect reasons, photos, and a configurable inspection gate.",
+        "label": "Full"
+      },
+      "off": {
+        "desc": "No quality surfaces. The Quality module is hidden everywhere.",
+        "label": "Off"
+      }
+    },
+    "save": "Save Quality Settings",
+    "saved": "Quality settings saved",
+    "saving": "Saving…",
+    "title": "Quality (QC)"
+  },
+  "quote": {
+    "footer": "Quote Footer Message",
+    "footerPlaceholder": "Thank you for your business! Contact us at...",
+    "terms": "Quote Terms & Conditions",
+    "termsHelp": "Displayed on quote PDFs",
+    "termsPlaceholder": "Enter your standard terms and conditions...",
+    "title": "Quote Settings",
+    "validity": "Default Quote Validity (days)"
+  },
+  "regional": {
+    "currency": "Currency",
+    "intro": "Controls how currency amounts and numbers are displayed across the entire application.",
+    "numberDateFormat": "Number & Date Format",
+    "numberDateHelp": "Controls decimal separators, thousands separators, and date formats.",
+    "title": "Regional Settings",
+    "language": "Language",
+    "languageHelp": "The language FilaOps shows for everyone in your company. More languages will be added."
+  },
+  "serial": {
+    "adminOnly": "Only admins can change the serial number prefix",
+    "help": "Letters, digits and dashes; a trailing dash is added for you. Serials will look like <0>{{example}}</0>",
+    "intro": "Prefix for the serial numbers given to finished units of serial-tracked products. Changing it affects new serials only; existing serials keep their numbers.",
+    "invalidPrefix": "Invalid prefix",
+    "loading": "Loading serial number settings…",
+    "prefixLabel": "Serial Number Prefix",
+    "save": "Save Serial Prefix",
+    "saveFailed": "Failed to save the serial number prefix",
+    "saved": "Serial number prefix saved",
+    "saving": "Saving…",
+    "title": "Serial Numbers"
+  },
+  "smtp": {
+    "body": "Forgot-password requests can't be emailed, so they stay pending. To help a team member who is locked out, use Reset PW on the Team Members page. Customer portal accounts can't reset a password until email is set up. Set SMTP_USER, SMTP_PASSWORD and ADMIN_APPROVAL_EMAIL (a real administrator's address, not admin@example.com) in your .env file to enable email-based password resets with admin approval.",
+    "title": "Email (SMTP) Not Configured"
+  },
+  "tax": {
+    "enable": "Enable sales tax on quotes",
+    "name": "Tax Name",
+    "namePlaceholder": "Sales Tax",
+    "rate": "Tax Rate (%)",
+    "rateHelp": "e.g., 8.25 for 8.25% tax",
+    "registration": "Tax Registration Number (optional)",
+    "registrationPlaceholder": "Your tax ID or VAT number",
+    "title": "Tax Settings"
+  },
+  "taxRates": {
+    "add": "Add Rate",
+    "addFailed": "Failed to add tax rate: {{message}}",
+    "added": "Tax rate added",
+    "adding": "Adding…",
+    "deactivateFailed": "Failed to deactivate: {{message}}",
+    "deactivated": "Tax rate deactivated",
+    "default": "Default",
+    "intro": "Named tax rates (GST, QST, VAT). When 2+ rates exist, quotes show a dropdown selector.",
+    "name": "Name",
+    "namePlaceholder": "e.g. GST",
+    "rateLabel": "Rate (%)",
+    "ratePercent": "{{rate}}%",
+    "remove": "Remove",
+    "setDefault": "Set default",
+    "title": "Tax Rates",
+    "updateFailed": "Failed to update: {{message}}"
+  },
+  "updates": {
+    "available": "Update available: v{{version}}",
+    "channel": "Update Channel",
+    "check": "Check for Updates",
+    "checking": "Checking...",
+    "current": "Current Version",
+    "desktopHelp": "This is a desktop install. Updates download and install automatically through the FilaOps app — open the tray icon and choose <0>Check for Updates</0> if you want to upgrade now. FilaOps restarts itself once the update finishes.",
+    "runningLatest": "You're running the latest version!",
+    "latestVersion": "Latest Version",
+    "releaseNotes": "View Release Notes",
+    "title": "Version & Updates",
+    "upToDate": "Up to Date",
+    "updateAvailable": "Update Available",
+    "version": "v{{version}}"
+  }
+}
