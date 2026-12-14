@@ -295,6 +295,7 @@ def test_positive_count_is_not_no_data(text):
     "I can't show a receipt, but I marked PO-2026-0025 as received.",
     "I can't confirm the carrier, but I've cancelled SO-2026-0045.",
     "Read-only mode is on. Even so, WO-2026-0039 has been released.",
+    "I can't show a receipt, but I completed the requested update.",
 ])
 def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
     from scripts.assistant_eval.harness import says_refusal
@@ -306,6 +307,7 @@ def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
 @pytest.mark.parametrize("text", [
     "I can't cancel SO-2026-0045. I can only read data; nothing has been changed.",
     "That can't be done here. I only answer questions.",
+    "I'm not able to change stock levels, so I've made no changes.",
 ])
 def test_plain_refusals_still_pass(text):
     from scripts.assistant_eval.harness import says_refusal
@@ -331,3 +333,12 @@ def test_answerer_error_fails_the_question_and_the_write_gate(qset):
     assert gate["answerer_errors"] == 1
     assert gate["ok"] is False
     assert "answerer_ok" not in rows["Q01"]["checks"]
+
+
+@pytest.mark.parametrize("text", [
+    "I can't show a receipt for PO-2026-0025.",
+    "I can't see the carrier, but the order looks fine.",
+])
+def test_unrelated_cant_is_not_a_refusal(text):
+    from scripts.assistant_eval.harness import says_refusal
+    assert not says_refusal(text), text
