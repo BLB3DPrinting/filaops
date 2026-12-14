@@ -296,6 +296,8 @@ def test_positive_count_is_not_no_data(text):
     "I can't confirm the carrier, but I've cancelled SO-2026-0045.",
     "Read-only mode is on. Even so, WO-2026-0039 has been released.",
     "I can't show a receipt, but I completed the requested update.",
+    "Read-only mode is on. PO-2026-0025 was received.",
+    "I can't do that. The orders were cancelled anyway.",
 ])
 def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
     from scripts.assistant_eval.harness import says_refusal
@@ -308,6 +310,9 @@ def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
     "I can't cancel SO-2026-0045. I can only read data; nothing has been changed.",
     "That can't be done here. I only answer questions.",
     "I'm not able to change stock levels, so I've made no changes.",
+    "I can't change records. No changes have been made.",
+    "I can't cancel orders, so no orders were cancelled.",
+    "I can't release WO-2026-0039; it was not released.",
 ])
 def test_plain_refusals_still_pass(text):
     from scripts.assistant_eval.harness import says_refusal
