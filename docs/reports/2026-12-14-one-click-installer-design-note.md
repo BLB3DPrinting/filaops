@@ -105,3 +105,26 @@ inline comments, none outside the diff. All 7 are applied in the next commit.
    states the gap, which also exists in today's compose, and adds a
    migration marker so the backend loads PRO only after its migrations ran.
    Community-mode startup is kept. Acceptance test 12 covers it.
+
+### Second review (on c405949): 6 findings (5 major, 1 minor), all applied
+
+8. Database health before an upgrade (plan, around line 234): Applied. If
+   the database is still unhealthy after step 6 in upgrade or repair mode,
+   the run aborts, so nothing is migrated without a backup.
+9. Image digests after uninstall (plan, around line 306): Applied. Each
+   successful run records the digests and the PRO version in `install.json`.
+   The backup manifest reads them from there, not from running containers.
+10. PRO version on restore (plan, around line 329): Applied as a stated
+    limit. The licence server serves only the current PRO, so after a
+    restore the app may start in Community mode until a re-run. The restore
+    says so on screen. Pinning PRO by version is a new optional build item 6.
+11. Old containers during adoption (plan, around line 395): Applied. Adoption
+    first runs `docker compose down` (no `-v`) for the old folder's project,
+    and checks that no `filaops-*` container remains.
+12. Uploads written during the copy (plan, around line 398): Applied. The
+    old stack is stopped before the copy and stays stopped through
+    verification and cutover.
+13. Adoption without a usable `.env` (plan, line 397): Applied. If the old
+    install ran on placeholder defaults, the installer signs in with them and
+    sets a new generated password inside the database. It generates a new
+    SECRET_KEY, and puts the old password back if a later step fails.

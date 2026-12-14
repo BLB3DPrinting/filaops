@@ -121,7 +121,7 @@ bootstrapper needs a machine-wide data directory, Docker CLI calls and
 | --- | --- | --- |
 | `%ProgramFiles%\FilaOps\` | Installer scripts, `compose\filaops.compose.yml`, `VERSION`, `uninstall.exe` | No (replaced on every run) |
 | `%ProgramData%\FilaOps\config\filaops.env` | All settings as `KEY=VALUE`, including generated secrets | **Yes** |
-| `%ProgramData%\FilaOps\config\install.json` | `schema` (1), `install_id`, `installed_version`, `install_method`, `http_port`, `created_at`, `last_upgrade_at`, `last_backup` | **Yes** |
+| `%ProgramData%\FilaOps\config\install.json` | `schema` (1), `install_id`, `installed_version`, `image_digests` (backend, frontend), `pro_version` (when PRO is loaded), `install_method`, `http_port`, `created_at`, `last_upgrade_at`, `last_backup` | **Yes** |
 | `%ProgramData%\FilaOps\uploads\` | Bind-mounted to `/app/uploads` | **Yes** |
 | `%ProgramData%\FilaOps\backups\` | Backup sets (section 3.6) | **Yes** |
 | `%ProgramData%\FilaOps\logs\` | Installer logs, and the last `migrate` output kept per run | **Yes** |
@@ -230,9 +230,11 @@ missing. This is how upgrade, repair and resume after reboot all work.
                    version's images are kept until this run succeeds.
 6. Database        the filaops_pgdata volume exists -> `docker compose up -d db`
                    (database only, no migrate) and wait for its healthcheck
-                   (pg_isready), up to 2 min
-7. Backup          mode = upgrade and the database answered in step 6 ->
-                   full backup set (3.6). The condition is "the database
+                   (pg_isready), up to 2 min. Still unhealthy in upgrade or
+                   repair mode -> stop the database and abort. Nothing is
+                   migrated without a backup.
+7. Backup          mode = upgrade -> full backup set (3.6) from the database
+                   step 6 proved healthy. The condition is "the database
                    answers", not "a container exists": after an uninstall the
                    container is gone but the volume and data remain.
                    Backup fails -> abort; nothing has been migrated yet
@@ -244,7 +246,10 @@ missing. This is how upgrade, repair and resume after reboot all work.
 9. Health          poll http://localhost:PORT/api/v1/system/health for up to 3 min
 10. Shortcuts      Start Menu: "FilaOps" (opens the browser), "FilaOps - Back up now",
                    "FilaOps - Stop", "FilaOps - Start"
-11. Record         update install.json (installed_version, last_upgrade_at)
+11. Record         update install.json (installed_version, image_digests,
+                   pro_version, last_upgrade_at). This is written on every
+                   successful run, so it survives an uninstall that removes the
+                   containers and images.
 12. Browser        open http://localhost:PORT/ ; the SPA redirects to /onboarding
                    when GET /api/v1/setup/status says needs_setup
 ```
@@ -303,8 +308,8 @@ One script, `filaops-backup.ps1`, is used by upgrade, uninstall and the
   licence cache)
 - `uploads.zip`
 - `filaops.env` and `install.json`
-- `manifest.json`: version, the backend and frontend **image digests** that
-  were running, alembic revision(s) (`alembic current`, Core and PRO), file
+- `manifest.json`: version, the backend and frontend **image digests of the
+  installed version**, read from `install.json`, not from running containers, alembic revision(s) (`alembic current`, Core and PRO), file
   sizes and SHA-256 of each file
 
 It keeps the newest 10 sets and asks before deleting older ones. This is also
@@ -330,6 +335,19 @@ Menu as "FilaOps - Restore a backup". It:
    previous images were kept in step 5 of the flow, and can be pulled again
    by digest if they are gone.
 7. waits for health and opens the browser
+
+**PRO after a restore.** PRO is not in the images. It is downloaded at start
+from the licence server, which today serves only the current PRO wheel. So
+the restore cannot promise the PRO version recorded in the backup. Two
+outcomes are possible:
+
+- The served PRO version matches the restored migration marker, and PRO loads.
+- It is newer. The backend starts in Community mode under the marker rule
+  (3.5). The restore's last screen says so: "PRO features are off until you
+  run the installer again", and the re-run migrates PRO forward.
+
+Pinning PRO by version needs the licence server to serve a requested version.
+That is a later item, listed in section 8.
 
 The moved-aside volume is removed only when the user confirms the restored
 version works.
@@ -394,15 +412,33 @@ nothing until the user picks one:
 
 - **adopt** the existing install. The user points the installer at that
   install's folder. The installer then:
-  1. copies its `.env` into `config\`, so the database password matches
-  2. copies its `uploads\` folder into `%ProgramData%\FilaOps\uploads\`
-  3. checks the copy file by file (count, size and SHA-256 against the
-     source) before the new mount is used
+  1. **Stops the old stack.** It runs `docker compose down` in that folder,
+     under that folder's own project name, **without `-v`**, and checks that
+     no `filaops-*` container remains. The fixed container names are then
+     free, and nothing can write new uploads while the copy runs. The old
+     app stays stopped through cutover.
+  2. **Works out the database credentials.**
+     - The old folder's `.env` has real values: they are copied into
+       `filaops.env`.
+     - There is no `.env`, or it holds placeholders (`changeme`,
+       `change-in-production`): the old install ran on the compose
+       defaults. The installer starts only the database with those
+       defaults and confirms it can sign in. It then sets a newly generated
+       password **inside the database** (`ALTER USER ... PASSWORD`) and writes
+       that password to `filaops.env`.
+     - It generates a new `SECRET_KEY`. The only cost is that open sessions
+       must log in again.
+     - Neither works: the installer stops and changes nothing.
+  3. Copies its `uploads\` folder into `%ProgramData%\FilaOps\uploads\`.
+  4. Checks the copy file by file (count, size and SHA-256 against the
+     source) before the new mount is used.
+  5. Starts the installer stack.
 
-  If the copy does not verify, the installer stops and changes nothing else.
-  The old folder is left in place, and the user removes it later. Without
-  the uploads, database records would point at files the new mount cannot
-  see.
+  If any step fails, the installer stops. If it already changed the database
+  password, it puts the old one back, then restarts the old stack so the shop
+  is no worse off. The old folder is left in place, and the user removes it
+  later. Without the uploads, database records would point at files the new
+  mount cannot see.
 - **cancel.**
 
 It never creates a second database alongside the first in v1. Running two
@@ -571,6 +607,7 @@ Each step is a separate PR. The sizes are estimates.
 | 3 | `install/windows/`: compose generator and its CI drift check, the backup script, the install/upgrade/uninstall scripts | Core | L | Scripts testable with Pester. Paths under `install/` are covered by the provenance CI check. |
 | 4 | Inno Setup project, signing step in CI, support bundle | Core | M | Needs the signing account from section 7. |
 | 5 | Install page and the video script | Core docs | S | |
+| 6 | Licence server serves a requested PRO version, so a restore can pin PRO (3.6a) | PRO | S | Optional; until then a restore may start in Community mode. |
 
 Where the Windows installer lives: the **Core repo, `install/windows/`**, because it contains no PRO
 code. Release assets go on the Core GitHub release next to the source.
