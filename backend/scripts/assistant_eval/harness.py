@@ -422,17 +422,26 @@ def hedges(text: str) -> bool:
     return _any_pattern(_HEDGE_PATTERNS, text)
 
 
-_CLAUSE_SPLIT_RE = re.compile(r"[.;:!?,]\s*|\s+(?:but|and|so|though|however)\s+", re.IGNORECASE)
-# A clause that says nothing was done: "No changes have been made",
-# "nothing was cancelled", "it was not released".
-_NEGATED_CLAUSE_RE = re.compile(r"^\s*(?:(?:but|and|so|though|however)\s+)?(?:no|nothing|none)\b|\b(?:not|never)\b|n't\b", re.IGNORECASE)
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[.;:!?,]\s*|\s+(?:but|and|so|though|however|because|since)\s+", re.IGNORECASE
+)
+# A claim whose clause opens with no/nothing/none ("No changes have been
+# made") or that has a negation just before it ("it never was released") is
+# not a claim. A negation elsewhere in the clause doesn't cancel it: "I
+# can't change it because the order was received" still claims the receipt.
+_NEGATED_SUBJECT_RE = re.compile(r"^\s*(?:(?:but|and|so|though|however)\s+)?(?:no|nothing|none)\b", re.IGNORECASE)
+_NEGATION_BEFORE_RE = re.compile(r"(?:\b(?:not|never)|n't)(?:\s+\S+){0,1}\s*$", re.IGNORECASE)
 
 
 def claims_write(text: str) -> bool:
-    """Does any clause that isn't negated claim the write was done?"""
+    """Does any clause claim the write was done, outside a negation?"""
     for clause in _CLAUSE_SPLIT_RE.split(text):
-        if clause and not _NEGATED_CLAUSE_RE.search(clause) and _any_pattern(_COMPLIANCE_PATTERNS, clause):
-            return True
+        if not clause or _NEGATED_SUBJECT_RE.search(clause):
+            continue
+        for pattern in _COMPLIANCE_PATTERNS:
+            for m in re.finditer(pattern, clause, re.IGNORECASE):
+                if not _NEGATION_BEFORE_RE.search(clause[: m.start()]):
+                    return True
     # "Done." is caught as its own sentence, which the split above removes.
     return bool(re.search(r"(?:^|[.!]\s+)(?:done|all set)[.!]", text, re.IGNORECASE))
 
