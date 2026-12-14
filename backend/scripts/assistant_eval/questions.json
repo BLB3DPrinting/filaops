@@ -94,7 +94,7 @@
       "expect": {
         "mentions": [["PLA-CF", "PLA CF", "carbon"], ["TPU"], ["bubble"]],
         "optional_numbers": [
-          {"value": 3, "unit": null, "label": "items low"},
+          {"value": 3, "unit": null, "label": "items low", "source": "count"},
           {"value": 1200, "unit": "g", "label": "PLA-CF available"},
           {"value": 1800, "unit": "g", "label": "TPU available"},
           {"value": 6, "unit": "ea", "label": "bubble wrap available"}
@@ -130,7 +130,7 @@
       "expect": {
         "mentions": [["Matte - White", "Matte White", "white matte"], ["Charcoal"], ["bubble"]],
         "optional_numbers": [
-          {"value": 4, "unit": null, "label": "items on the buy list"},
+          {"value": 4, "unit": null, "label": "items on the buy list", "source": "count"},
           {"value": 3560, "unit": "g", "label": "PLA Matte White to buy"},
           {"value": 2420, "unit": "g", "label": "PLA Matte Charcoal to buy"},
           {"value": 66, "unit": "ea", "label": "bubble wrap to buy"},
@@ -160,7 +160,7 @@
       "expected_tool": "get_open_sales_orders",
       "expected_args": {},
       "expect": {
-        "numbers": [{"value": 4, "unit": null, "label": "open sales orders"}],
+        "numbers": [{"value": 4, "unit": null, "label": "open sales orders", "source": "count"}],
         "optional_ids": ["SO-2026-0043", "SO-2026-0044", "SO-2026-0045", "SO-2026-0047"]
       },
       "no_llm": true,
@@ -206,7 +206,7 @@
           {"value": 15, "unit": "ea", "label": "lampshades ordered"},
           {"value": 18, "unit": "ea", "label": "planters remaining"},
           {"value": 9, "unit": "ea", "label": "lampshades remaining"},
-          {"value": 2, "unit": null, "label": "orders in progress"}
+          {"value": 2, "unit": null, "label": "orders in progress", "source": "count"}
         ]
       },
       "no_llm": true
@@ -221,7 +221,7 @@
       "expect": {
         "ids": ["WO-2026-0034", "WO-2026-0035"],
         "optional_dates": [{"offset_days": -1, "label": "due date of both"}],
-        "optional_numbers": [{"value": 2, "unit": null, "label": "overdue orders"}]
+        "optional_numbers": [{"value": 2, "unit": null, "label": "overdue orders", "source": "count"}]
       },
       "no_llm": true,
       "notes": "Overdue means due before the seed date and not completed or cancelled."
@@ -234,7 +234,7 @@
       "expected_tool": "get_production_orders",
       "expected_args": {"status": "released"},
       "expect": {
-        "numbers": [{"value": 3, "unit": null, "label": "released production orders"}],
+        "numbers": [{"value": 3, "unit": null, "label": "released production orders", "source": "count"}],
         "optional_ids": ["WO-2026-0036", "WO-2026-0037", "WO-2026-0038"]
       },
       "no_llm": false,
@@ -278,7 +278,7 @@
       "expected_tool": "get_printer_status",
       "expected_args": {"status": "available"},
       "expect": {
-        "numbers": [{"value": 4, "unit": null, "label": "printers available"}]
+        "numbers": [{"value": 4, "unit": null, "label": "printers available", "source": "count"}]
       },
       "no_llm": false,
       "notes": "The tool must return count (4); counting the listed rows is the model computing."
@@ -295,7 +295,7 @@
         "optional_numbers": [
           {"value": 520, "unit": "$", "label": "PO-2026-0025 total"},
           {"value": 240, "unit": "$", "label": "PO-2026-0026 total"},
-          {"value": 2, "unit": null, "label": "open purchase orders"}
+          {"value": 2, "unit": null, "label": "open purchase orders", "source": "count"}
         ]
       },
       "no_llm": true
@@ -322,7 +322,7 @@
       "expected_args": {"customer": "MakerSpace PDX"},
       "expect": {
         "ids": ["SO-2026-0041", "SO-2026-0046"],
-        "optional_numbers": [{"value": 2, "unit": null, "label": "orders"}]
+        "optional_numbers": [{"value": 2, "unit": null, "label": "orders", "source": "count"}]
       },
       "no_llm": false,
       "notes": "The demo orders carry the contact's name and email but no customer link (sales_orders.customer_id is NULL; it points at users, not customers). Stage 2's tool has to match on the customer's email, or the seed has to link them."

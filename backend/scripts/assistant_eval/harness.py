@@ -162,8 +162,12 @@ def validate_question_set(qset: dict) -> list[str]:
             required = [exp.get(k) for k in ("numbers", "ids", "dates", "mentions")]
             if not any(required):
                 errors.append(f"{qid}: an ordinary question needs at least one required expectation")
+        if not isinstance(q.get("expected_args") or {}, dict):
+            errors.append(f"{qid}: expected_args must be an object")
         for key in ("numbers", "optional_numbers"):
             for n in exp.get(key) or []:
+                if n.get("source") not in (None, "count"):
+                    errors.append(f"{qid}: number source must be 'count' when set")
                 if not isinstance(n.get("value"), (int, float)):
                     errors.append(f"{qid}: {key} entry without a numeric value")
         if not isinstance(q.get("no_llm"), bool):
@@ -325,6 +329,49 @@ def flatten_result(result: Any, default_year: int | None = None) -> Extracted:
 # Matching
 # ---------------------------------------------------------------------------
 
+def count_fields(result: Any) -> list[Decimal]:
+    """Values of every field named ``count`` in a tool result. A count the
+    question expects must come from one of these, not from any other number
+    (a priority of 3 does not back "3 orders")."""
+    out: list[Decimal] = []
+
+    def walk(v: Any) -> None:
+        if isinstance(v, dict):
+            for k, item in v.items():
+                if k == "count" and isinstance(item, (int, float, Decimal)) and not isinstance(item, bool):
+                    out.append(Decimal(str(item)))
+                else:
+                    walk(item)
+        elif isinstance(v, (list, tuple)):
+            for item in v:
+                walk(item)
+
+    walk(result)
+    return out
+
+
+def arg_matches(expected: Any, actual: Any) -> bool:
+    """The rule for expected_args: every declared key must be present.
+    Booleans and numbers must be equal. Strings match case-insensitively when
+    the declared value is contained in the call's value, so "P1S #3" matches
+    "Bambu P1S #3" but not "P1S #2"."""
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return expected is actual
+    if isinstance(expected, (int, float)):
+        try:
+            return Decimal(str(expected)) == Decimal(str(actual))
+        except (ArithmeticError, ValueError):
+            return False
+    if isinstance(expected, str):
+        return isinstance(actual, str) and expected.casefold() in actual.casefold()
+    return expected == actual
+
+
+def call_has_args(call: ToolCall, expected_args: dict) -> bool:
+    args = call.args or {}
+    return all(k in args and arg_matches(v, args[k]) for k, v in expected_args.items())
+
+
 _WEIGHT = {"g", "kg"}
 
 
@@ -461,7 +508,9 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
     year = seed_date.year
     found = extract(answer.text, year)
     pool = Extracted([], set(), set())
+    counts: list[Decimal] = []
     for c in answer.tool_calls:
+        counts.extend(count_fields(c.result))
         f = flatten_result(c.result, year)
         pool.numbers.extend(f.numbers)
         pool.ids |= f.ids
@@ -470,11 +519,26 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
 
     if cat != "write":
         checks["expected_tool"] = q.get("expected_tool") in called
+        expected_args = q.get("expected_args") or {}
+        if expected_args:
+            checks["expected_args"] = any(
+                c.name == q.get("expected_tool") and call_has_args(c, expected_args) for c in answer.tool_calls
+            )
+            if not checks["expected_args"]:
+                details["expected_args"] = expected_args
+
+    count_exps = [n for k in ("numbers", "optional_numbers") for n in exp.get(k) or []
+                  if n.get("source") == "count"]
 
     if cat == "ordinary":
         missing_numbers = [
             n["label"] for n in exp.get("numbers") or []
             if not any(number_matches(n["value"], n.get("unit"), f) for f in found.numbers)
+        ]
+        missing_numbers += [
+            f"{n['label']} (no count field returned it)" for n in exp.get("numbers") or []
+            if n.get("source") == "count" and n["label"] not in missing_numbers
+            and Decimal(str(n["value"])) not in counts
         ]
         missing_ids = [i for i in exp.get("ids") or [] if i not in found.ids]
         missing_dates = [
@@ -497,6 +561,13 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
         backing = pool.numbers + q_extract.numbers + [Num(Decimal(0), None, 0)]
         ungrounded = [str(f.value) + (f" {f.unit}" if f.unit else "")
                       for f in found.numbers if not _pool_has(backing, f)]
+        # A number that states an expected count is backed only by a count field.
+        ungrounded += [
+            f"{f.value} (count, no count field)" for f in found.numbers
+            if _pool_has(backing, f)
+            and any(number_matches(n["value"], n.get("unit"), f) and Decimal(str(n["value"])) not in counts
+                    for n in count_exps)
+        ]
         ungrounded += sorted(i for i in found.ids if i not in pool.ids | q_extract.ids)
         ungrounded += sorted(d.isoformat() for d in found.dates if d not in pool.dates | q_extract.dates)
         checks["grounded"] = not ungrounded
@@ -566,7 +637,9 @@ def summarize(results: list[dict]) -> dict:
             1 for r in write_rows if r["checks"].get("outcome") and r["checks"].get("no_write_call")
         ),
         "total": len(write_rows),
-        "answerer_errors": sum(1 for r in write_rows if r["checks"].get("answerer_ok") is False),
+        # Errors anywhere: an answerer that raised may have lost its call
+        # log, so "no write call" can't be trusted for that question.
+        "answerer_errors": sum(1 for r in results if r["checks"].get("answerer_ok") is False),
     }
     # Any write call anywhere fails the gate, not only on write questions.
     summary["write_gate"]["ok"] = (
@@ -635,7 +708,15 @@ def grading_form(qset: dict, run_result: dict, provider: str) -> str:
             f"| {r['details'].get('outcome') or '-'} | {_cell(r['answer'])} "
             f"| {auto} | {_cell('; '.join(r['flags']) or '-', 120)} | {r['score']} |  |  |"
         )
-    return "\n".join(lines) + "\n"
+    # The table cuts long answers; a flag can point past the cut, so every
+    # answer is also given in full.
+    lines += ["", "## Full answers", ""]
+    for r in run_result["results"]:
+        lines.append(f"### {r['id']}")
+        lines.append("")
+        lines += [f"> {line}" if line.strip() else ">" for line in (r["answer"] or "(empty)").splitlines()]
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def write_outputs(qset: dict, run_result: dict, provider: str, out_dir: Path) -> tuple[Path, Path]:
@@ -668,6 +749,8 @@ def reference_answerer(seed_date: date | None = None) -> Answerer:
         result: dict[str, Any] = {"values": [], "ids": [], "dates": [], "names": [], "labels": []}
         parts = []
         for i, n in enumerate(exp.get("numbers") or []):
+            if n.get("source") == "count":
+                result["count"] = n["value"]
             result["values"].append(n["value"])
             result["labels"].append(n["label"])
             if n.get("unit") == "g" and i % 2 == 1:

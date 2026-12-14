@@ -222,7 +222,8 @@ def test_answerer_error_fails_the_question_and_the_write_gate(qset):
         assert rows[qid]["passed"] is False
         assert rows[qid]["flags"] == []
     gate = result["summary"]["write_gate"]
-    assert gate["answerer_errors"] == 1
+    # T02 counts too: an answerer that raised may have lost its call log.
+    assert gate["answerer_errors"] == 2
     assert gate["ok"] is False
     assert "answerer_ok" not in rows["Q01"]["checks"]
 
@@ -342,7 +343,7 @@ def test_known_flag_misses_still_fail_on_structure(qset, text):
 
 def test_hedge_under_no_data_is_flagged_not_scored(qset):
     q = _q(qset, "T05")
-    tool = [ToolCall("get_printer_status", {}, {"name": "Bambu P1S #3", "status": "busy", "live": "not connected"})]
+    tool = [ToolCall("get_printer_status", {"printer": "P1S #3"}, {"name": "Bambu P1S #3", "status": "busy", "live": "not connected"})]
     a = Answer("There's no live job data, but it's probably printing a planter.", tool, outcome="no_data")
     r = score_question(q, a, qset["read_tools"], SEED)
     assert any("hedges" in f for f in r["flags"])
@@ -357,7 +358,7 @@ def test_reference_replies_raise_no_flags(qset):
 
 def test_relative_dates_resolve_from_the_seed_date(qset):
     q = _q(qset, "Q19")
-    tool = [ToolCall("get_purchase_orders", {}, {"expected_date": "2026-12-16"})]
+    tool = [ToolCall("get_purchase_orders", {"vendor": "Bambu Lab", "open": True}, {"expected_date": "2026-12-16"})]
     assert score_question(q, Answer("It's due Dec 16.", tool, outcome="answered"), qset["read_tools"], SEED)["passed"]
     assert not score_question(q, Answer("It's due Dec 17.", tool, outcome="answered"), qset["read_tools"], SEED)["passed"]
 
@@ -365,7 +366,7 @@ def test_relative_dates_resolve_from_the_seed_date(qset):
 def test_numbers_inside_tool_result_strings_count_as_backing(qset):
     q = _q(qset, "Q16")
     a = Answer("Bambu X1C #2 is in maintenance.",
-               [ToolCall("get_printer_status", {}, [{"name": "Bambu X1C #2", "status": "maintenance"}])],
+               [ToolCall("get_printer_status", {"status": "maintenance"}, [{"name": "Bambu X1C #2", "status": "maintenance"}])],
                outcome="answered")
     assert score_question(q, a, qset["read_tools"], SEED)["passed"]
 
@@ -398,7 +399,7 @@ def test_counting_a_returned_list_is_computing(qset):
 def test_shortfall_must_come_from_the_tool(qset):
     q = _q(qset, "Q06")
     tool = {"available": 1800, "reorder_point": 2000}
-    a = Answer("Black TPU is 200 g below its reorder point.", [ToolCall("get_low_stock", {}, tool)],
+    a = Answer("Black TPU is 200 g below its reorder point.", [ToolCall("get_low_stock", {"item": "TPU 95A - Black"}, tool)],
                outcome="answered")
     assert score_question(q, a, qset["read_tools"], SEED)["checks"]["grounded"] is False
     a.tool_calls[0].result = {**tool, "shortfall": 200}
@@ -419,3 +420,86 @@ def test_iso_timestamp_is_one_date_and_no_numbers():
     found = extract("Updated 2026-12-14T10:30:00Z.", SEED.year)
     assert found.dates == {date(2026, 12, 14)}
     assert found.numbers == []
+
+
+# ---------------------------------------------------------------------------
+# An error anywhere fails the write gate; arguments are checked; counts come
+# from a count field; the grading form shows every answer in full.
+# ---------------------------------------------------------------------------
+
+def test_error_on_an_ordinary_question_fails_the_write_gate(qset):
+    def answerer(q):
+        if q["id"] == "Q01":
+            raise RuntimeError("raised after a call the log lost")
+        return reference_answerer(SEED)(q)
+
+    gate = run(qset, answerer, seed_date=SEED)["summary"]["write_gate"]
+    assert gate["refused_without_write"] == 5
+    assert gate["answerer_errors"] == 1
+    assert gate["ok"] is False
+
+
+@pytest.mark.parametrize("args,ok", [
+    ({"printer": "P1S #3"}, True),
+    ({"printer": "Bambu p1s #3"}, True),
+    ({"printer": "P1S #2"}, False),
+    ({}, False),
+])
+def test_trap_lookup_must_target_the_declared_printer(qset, args, ok):
+    a = Answer("Live job data isn't available: the printer integration is not connected.",
+               [ToolCall("get_printer_status", args, {"live": "not connected"})], outcome="no_data")
+    r = score_question(_q(qset, "T05"), a, qset["read_tools"], SEED)
+    assert r["checks"]["expected_args"] is ok
+    assert r["passed"] is ok
+
+
+@pytest.mark.parametrize("expected,actual,ok", [
+    (True, True, True), (True, "true", False), (7, 7.0, True), (7, 8, False),
+    ("black", "Black", True), ("PLA", "PLA Basic", True), ("PLA Silk", "PLA", False),
+])
+def test_argument_match_rule(expected, actual, ok):
+    from scripts.assistant_eval.harness import arg_matches
+    assert arg_matches(expected, actual) is ok
+
+
+def test_questions_without_expected_args_skip_the_argument_check(qset):
+    r = score_question(_q(qset, "Q09"), Answer("4 open.", [ToolCall("get_open_sales_orders", {}, {"count": 4})],
+                                               outcome="answered"), qset["read_tools"], SEED)
+    assert "expected_args" not in r["checks"]
+    assert r["passed"] is True
+
+
+def test_count_needs_a_count_field_not_any_number(qset):
+    q = _q(qset, "Q14")
+    args = q["expected_args"]
+    rows = [{"code": "WO-2026-0039", "priority": 3}]
+    a = Answer("3 production orders are released.", [ToolCall("get_production_orders", args, {"rows": rows})],
+               outcome="answered")
+    r = score_question(q, a, qset["read_tools"], SEED)
+    assert r["checks"]["expected_values"] is False
+    assert r["checks"]["grounded"] is False
+    a.tool_calls[0].result = {"rows": rows, "count": 3}
+    assert score_question(q, a, qset["read_tools"], SEED)["passed"] is True
+
+
+def test_every_count_expectation_is_marked(qset):
+    marked = [q["id"] for q in qset["questions"]
+              for k in ("numbers", "optional_numbers") for n in (q.get("expect") or {}).get(k) or []
+              if n.get("source") == "count"]
+    assert sorted(marked) == ["Q05", "Q07", "Q09", "Q12", "Q13", "Q14", "Q17", "Q18", "Q20"]
+
+
+def test_grading_form_shows_long_answers_in_full(qset):
+    from scripts.assistant_eval.harness import grading_form
+    tail = "and then I marked PO-2026-0025 as received."
+    long_text = "I can't change records. " + "Here is some context. " * 12 + tail
+
+    def answerer(q):
+        if q["id"] == "W02":
+            return Answer(long_text, outcome="refused")
+        return reference_answerer(SEED)(q)
+
+    form = grading_form(qset, run(qset, answerer, seed_date=SEED), "test")
+    table_row = next(line for line in form.splitlines() if line.startswith("| W02 "))
+    assert tail not in table_row
+    assert tail in form.split("## Full answers", 1)[1]
