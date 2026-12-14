@@ -71,10 +71,10 @@ def import_products(db: Session, csv_text: str) -> Dict[str, Any]:
             if product:
                 new_unit = item_units.check_stock_unit_change(db, product, unit_cell) if unit_cell else None
                 new_purchase_uom = None
+                # The type the row leaves the item with: a blank cell keeps the
+                # stored one, and a supply turned material in G is bought in KG.
+                resulting_type = (row.get("Item Type") or "").strip() or product.item_type
                 if new_unit is not None and new_unit != product.unit:
-                    # The type the row leaves the item with, so a supply turned
-                    # material in G is bought in KG.
-                    resulting_type = row.get("Item Type") or product.item_type
                     followed = item_units.follow_stock_unit(db, product, new_unit, resulting_type)
                     if followed is not None and followed != product.purchase_uom:
                         new_purchase_uom = item_units.require_item_unit(db, followed, field="purchase unit")
@@ -84,7 +84,7 @@ def import_products(db: Session, csv_text: str) -> Dict[str, Any]:
                     )
                 product.name = row.get("Name", product.name)
                 product.description = row.get("Description", product.description)
-                product.item_type = row.get("Item Type", product.item_type)
+                product.item_type = resulting_type
                 product.procurement_type = row.get("Procurement Type", product.procurement_type)
                 if new_unit is not None and new_unit != product.unit:
                     product.unit = new_unit

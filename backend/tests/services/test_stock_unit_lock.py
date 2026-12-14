@@ -238,6 +238,13 @@ class TestImportsSettleUnitsAsTheRowLeavesTheItem:
         assert (cord.item_type, cord.unit, cord.purchase_uom) == ("material", "G", "KG")
         assert D(str(cord.purchase_factor)) == D("1000")
 
+    def test_product_import_keeps_the_stored_type_for_a_blank_cell(self, db, cord):
+        result = data_import_service.import_products(
+            db, TestProductCsvImport.HEADER + f"{cord.sku},Cord,,buy,M\n")
+        assert result["updated"] == 1, result["errors"]
+        db.refresh(cord)
+        assert (cord.item_type, cord.unit, cord.purchase_uom) == ("supply", "M", "M")
+
     def test_item_import_buys_a_new_material_in_g_by_the_kg(self, db, cord):
         result = import_items_from_csv(
             db, file_content=f"SKU,Name,Type,Unit\n{cord.sku},Cord,material,G\n".encode(), update_existing=True
