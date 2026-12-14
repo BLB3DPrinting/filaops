@@ -285,7 +285,9 @@ def test_zero_count_is_no_data(text):
 
 @pytest.mark.parametrize("text", ["There are 3 quotes.", "No problem. Silk PLA is in stock.",
                                   "There is no problem. Silk PLA is in stock.",
-                                  "There's no issue, P1S #3 is printing a planter."])
+                                  "There's no issue, P1S #3 is printing a planter.",
+                                  "There is no problem with stock. Silk PLA is in stock.",
+                                  "No issues with the silk PLA items."])
 def test_positive_count_is_not_no_data(text):
     from scripts.assistant_eval.harness import says_no_data
     assert not says_no_data(text), text

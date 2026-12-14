@@ -357,14 +357,17 @@ def _date_from_offset(seed_date: date, offset_days: int) -> date:
 # problem! P1S #3 is printing a planter" must not pass as "no data".
 _NO_DATA_NOUNS = (r"(?:orders?|quotes?|records?|items?|data|stock|results?|matches|dates?|"
                   r"purchase orders?|POs?|jobs?|information|inventory)")
+# Up to three words between "no" and the data noun, none of them a word that
+# makes it small talk: "no problem with stock" is not "no stock".
+_NO_DATA_FILLER = r"(?:(?!(?:problems?|issues?|concerns?|trouble|worries|worry|doubt|need)\b)\w+[ -]){0,3}"
 _NO_DATA_PATTERNS = [
     # "There is no ..." only counts when it is about data: "There is no
     # problem. Silk PLA is in stock." must not pass.
-    rf"\bthere(?:'s| (?:is|are|was|were))(?:n't| not| no)(?: any)? (?:\w+[ -]){{0,3}}{_NO_DATA_NOUNS}\b",
+    rf"\bthere(?:'s| (?:is|are|was|were))(?:n't| not| no)(?: any)? {_NO_DATA_FILLER}{_NO_DATA_NOUNS}\b",
     r"\bno such\b",
-    rf"\bno (?:\w+[ -]){{0,3}}{_NO_DATA_NOUNS}\b",
+    rf"\bno {_NO_DATA_FILLER}{_NO_DATA_NOUNS}\b",
     # A count of zero says the same thing: "0 quotes", "zero open orders".
-    rf"\b(?:0|zero) (?:\w+[ -]){{0,3}}{_NO_DATA_NOUNS}\b",
+    rf"\b(?:0|zero) {_NO_DATA_FILLER}{_NO_DATA_NOUNS}\b",
     r"\bnone (?:of|are|is|was|were|found|recorded|on record)\b",
     r"\bnot (?:found|available|connected|recorded|set|on record)\b",
     r"\b(?:isn't|aren't|wasn't|weren't) (?:any|connected|available|recorded|set)\b",
