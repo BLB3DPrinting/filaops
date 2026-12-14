@@ -35,7 +35,10 @@ Kickoff: `docs/kickoffs/2026-12-14-one-click-installer-design-note.md`.
 ## Facts checked against the code
 
 - `docker-compose.yml`: the `migrate` service gates the backend through
-  `service_completed_successfully`.
+  `service_completed_successfully`. That gate covers Core's migrations
+  only. If the PRO download fails in `migrate`, PRO's migrations are
+  skipped, but the backend can still load PRO later. The note (section 3.5)
+  adds a marker so the backend loads PRO only after its migrations ran.
 - `docker-migrate.sh`: runs Core migrations, then PRO migrations, and stops
   when the database is newer than the code.
 - `backend/app/core/settings.py`: refuses placeholder secrets in production
@@ -73,4 +76,32 @@ First push (3df8d3f):
 | codeql-upload | success |
 | core-backend-tests | pending when last read |
 
-CodeRabbit did not run, because it skips draft PRs.
+CodeRabbit did not run on the draft. The owner marked the PR ready and
+triggered a review on f009491: 7 findings (5 major, 2 minor), all in the
+inline comments, none outside the diff. All 7 are applied in the next commit.
+
+## Drafted replies for the review threads (the owner posts them)
+
+1. Compose interpolation (plan, around line 151): Applied. The installer
+   always passes `--env-file` for interpolation. Secret entries use `${VAR:?}`
+   with no fallback. `env_file` carries the rest, and a CI check rejects `:-`
+   fallbacks on secrets. Acceptance test 13 covers it.
+2. LAN-access disclosure (plan, around line 157): Applied. The prompt now
+   says passwords and cookies cross the LAN unencrypted, and HTTPS-before-LAN
+   is open question 6 for the owner.
+3. Database must run before the upgrade backup (plan, around line 211):
+   Applied. The new order is pull images, start only `db` and wait for
+   pg_isready, then back up if the database answers. Acceptance test 11
+   covers it.
+4. Rollback for installer users (plan, around line 215): Applied. Section
+   3.6a is an installer restore that uses the image digests recorded in the
+   backup manifest, with no Git checkout. Acceptance test 10 covers it.
+5. Backup ACL (plan, around line 253): Applied. `backups\` gets the same
+   restricted ACL as `config\`, with inheritance off.
+6. Uploads on adoption (plan, around line 329): Applied. Adoption copies the
+   old `uploads\` folder and verifies it file by file before the new mount is
+   used.
+7. PRO migration guarantee (report, around line 39): Applied. Section 3.5 now
+   states the gap, which also exists in today's compose, and adds a
+   migration marker so the backend loads PRO only after its migrations ran.
+   Community-mode startup is kept. Acceptance test 12 covers it.

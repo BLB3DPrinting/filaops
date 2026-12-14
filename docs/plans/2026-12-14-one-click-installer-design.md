@@ -128,8 +128,10 @@ bootstrapper needs a machine-wide data directory, Docker CLI calls and
 | Docker volume `filaops_pgdata` | PostgreSQL data | **Yes** |
 | Docker volume `filaops_config` | `install_uuid` and the licence cache | **Yes** |
 
-The ACL on `config\` allows Administrators, SYSTEM and the installing user
-only.
+The ACL on `config\` and on `backups\` allows Administrators, SYSTEM and the
+installing user only. Inheritance from `%ProgramData%` is turned off on both,
+so every file and folder created under them, including each new backup set,
+gets that same restricted ACL. A backup set holds copies of the secrets.
 
 The database stays in a Docker volume in v1. A Windows bind mount through
 WSL 2 is slow for PostgreSQL and has ownership problems. v2 keeps its database
@@ -148,16 +150,32 @@ files cannot drift. The differences:
 - **Project name `filaops`**, set inside the file (`name: filaops`), so it
   never depends on the folder name. This closes the Windows half of ISSUE-012
   together with the check in section 4.
-- **`env_file: ${FILAOPS_DATA}/config/filaops.env`** on `migrate` and
-  `backend`, so every setting reaches the containers. This closes ISSUE-009
-  for installer users.
+- **Settings come from `filaops.env` in two ways.**
+  - The installer always runs Compose with `--env-file
+    %ProgramData%\FilaOps\config\filaops.env`, so the file supplies
+    `${...}` interpolation. A service `env_file` alone does not do that.
+  - The secret entries use the required form, with no fallback:
+    `${DB_PASSWORD:?}` and `${SECRET_KEY:?}` in `db`, `migrate`, `backend`
+    and `DATABASE_URL`. A missing value then stops Compose instead of
+    falling back to `changeme`.
+  - `env_file:` on `migrate` and `backend` passes every other key, so new
+    settings need no compose change. This closes ISSUE-009 for installer
+    users.
+  - The `environment:` block keeps only the keys that must be fixed for this
+    stack, such as `DB_HOST: db`. An `environment:` entry overrides
+    `env_file`, so the installer keeps that list short. A CI check of the
+    generated file fails if a secret key has a `:-` fallback.
 - **No published DB port.** Backups run through `docker exec`.
 - **No published backend port.** nginx in `frontend` already proxies `/api`
   to it.
 - **One HTTP port**, `127.0.0.1:${HTTP_PORT}:8080` by default. `HTTP_PORT`
   defaults to `8080`. The installer probes it and picks the next free port in
   `8080–8099`. It asks before binding to all interfaces for access from other
-  PCs on the LAN, and adds a Windows Firewall rule only if the user says yes.
+  PCs on the LAN. The prompt says plainly that v1 serves plain HTTP: with LAN
+  access on, passwords and login cookies cross the network unencrypted, so
+  only a trusted network should use it. It adds a Windows Firewall rule only
+  if the user says yes. Whether v1 must include HTTPS before LAN access is
+  offered at all is an owner decision (section 11, question 6).
 - `uploads` bind-mounted from `%ProgramData%\FilaOps\uploads`.
 - `FILAOPS_INSTALL_METHOD=docker` for now (see section 3.8).
 
@@ -208,26 +226,34 @@ missing. This is how upgrade, repair and resume after reboot all work.
 3. Existing data   look for the filaops_pgdata volume and any filaops-* containers
                    not started by this install (ISSUE-012) -> stop and explain
 4. Config          create %ProgramData%\FilaOps\...; write or merge filaops.env (3.4)
-5. Backup          mode = upgrade and the DB exists -> full backup set (3.6); abort on failure
-6. Images          docker compose pull (digest-pinned); show progress
-7. Migrate + run   docker compose up -d
-                   compose runs db -> migrate (must exit 0) -> backend -> frontend
+5. Images          docker compose pull (digest-pinned); show progress. The previous
+                   version's images are kept until this run succeeds.
+6. Database        the filaops_pgdata volume exists -> `docker compose up -d db`
+                   (database only, no migrate) and wait for its healthcheck
+                   (pg_isready), up to 2 min
+7. Backup          mode = upgrade and the database answered in step 6 ->
+                   full backup set (3.6). The condition is "the database
+                   answers", not "a container exists": after an uninstall the
+                   container is gone but the volume and data remain.
+                   Backup fails -> abort; nothing has been migrated yet
+8. Migrate + run   docker compose up -d
+                   compose runs migrate (must exit 0) -> backend -> frontend
                    migrate exit != 0 -> save its log to logs\, show the message
-                   docker-migrate.sh prints, leave the backend stopped, point to the
-                   backup taken in step 5 and docs/ROLLBACK.md
-8. Health          poll http://localhost:PORT/api/v1/system/health for up to 3 min
-9. Shortcuts       Start Menu: "FilaOps" (opens the browser), "FilaOps - Back up now",
+                   docker-migrate.sh prints, leave the backend stopped, and
+                   offer "Restore the previous version" (3.6a)
+9. Health          poll http://localhost:PORT/api/v1/system/health for up to 3 min
+10. Shortcuts      Start Menu: "FilaOps" (opens the browser), "FilaOps - Back up now",
                    "FilaOps - Stop", "FilaOps - Start"
-10. Record         update install.json (installed_version, last_upgrade_at)
-11. Browser        open http://localhost:PORT/ ; the SPA redirects to /onboarding
+11. Record         update install.json (installed_version, last_upgrade_at)
+12. Browser        open http://localhost:PORT/ ; the SPA redirects to /onboarding
                    when GET /api/v1/setup/status says needs_setup
 ```
 
 **Modes:**
 
 - **upgrade**: the installed version is older than the installer. Steps 5 to
-  7 do the upgrade.
-- **repair**: the same version. Step 5 is skipped, and step 7 recreates the
+  8 do the upgrade.
+- **repair**: the same version. Step 7 is skipped, and step 8 recreates the
   containers.
 - **downgrade**: the installed version is newer. The installer refuses and
   links to `docs/ROLLBACK.md`. A downgrade would hit the "migration mismatch"
@@ -236,17 +262,36 @@ missing. This is how upgrade, repair and resume after reboot all work.
 **Migrations before the backend starts.** This is already guaranteed by
 compose (`service_completed_successfully`). The installer adds two things:
 
-- the backup in step 5, before any migration
+- the backup in step 7, before any migration
 - keeping the `migrate` output in `logs\`
 
 That output is also a cheap first step towards a persistent migration
 report.
 
+**A gap for PRO installs, true of today's compose too.** `migrate` and
+`backend` each download PRO separately at container start. If the download
+fails in `migrate`, its entrypoint logs it and carries on in Community mode,
+so `docker-migrate.sh` skips PRO's migrations and still exits 0. The backend
+may then download and load PRO against tables PRO's migrations never created.
+The compose gate alone does not prove PRO's migrations ran.
+
+The fix belongs with the shared migration runner (section 6.2, item 3) and
+keeps Community-mode startup:
+
+- The runner writes a marker to the config volume after PRO's migrations
+  succeed. The marker records the PRO package version and its alembic head.
+- The backend entrypoint loads PRO only when that marker matches the PRO
+  version it has. Otherwise it starts in Community mode and logs that PRO's
+  migrations are pending.
+- The installer's health step (9) reads the licence tier from the running
+  app. If a key is set but PRO is not loaded, it tells the user and offers a
+  re-run, which repeats the migration with PRO.
+
 **The browser.** The installer does not decide what the user sees. It opens
 the root, and Core's existing First-Run Setup takes over. The language step
 planned for First-Run Setup lands there too, with no installer change.
 
-### 3.6 Backup set
+### 3.6 Backup set (and 3.6a restore)
 
 One script, `filaops-backup.ps1`, is used by upgrade, uninstall and the
 "Back up now" shortcut. Its output is
@@ -258,8 +303,9 @@ One script, `filaops-backup.ps1`, is used by upgrade, uninstall and the
   licence cache)
 - `uploads.zip`
 - `filaops.env` and `install.json`
-- `manifest.json`: version, alembic revision(s) (`alembic current`, Core and
-  PRO), file sizes and SHA-256 of each file
+- `manifest.json`: version, the backend and frontend **image digests** that
+  were running, alembic revision(s) (`alembic current`, Core and PRO), file
+  sizes and SHA-256 of each file
 
 It keeps the newest 10 sets and asks before deleting older ones. This is also
 the backup script, covering the real mounts, that the planned nightly backups
@@ -267,6 +313,26 @@ need.
 
 Because the backup contains the secrets and `install_uuid`, the installer
 says once, in plain words, to treat it like a password.
+
+**3.6a Restoring the previous version.** Installer users have no Git checkout,
+so the source-rebuild steps in `docs/ROLLBACK.md` do not apply to them.
+`filaops-restore.ps1` is offered after a failed migration, and from the Start
+Menu as "FilaOps - Restore a backup". It:
+
+1. lists the backup sets, newest first, with the version each was taken from
+2. checks the chosen set's SHA-256 values against its `manifest.json`
+3. stops the stack with `docker compose down`, never `-v`
+4. moves the current `filaops_pgdata` aside, as a renamed volume copy, rather
+   than deleting it
+5. restores `db.dump` into a fresh database container, then
+   `config-volume.tar`, `uploads.zip`, `filaops.env` and `install.json`
+6. starts the stack on the **image digests recorded in the manifest**. The
+   previous images were kept in step 5 of the flow, and can be pulled again
+   by digest if they are gone.
+7. waits for health and opens the browser
+
+The moved-aside volume is removed only when the user confirms the restored
+version works.
 
 ### 3.7 Uninstall: clean, keeps data
 
@@ -326,9 +392,17 @@ Before touching anything, step 3 of the flow checks two things:
 If either is true, the installer stops and offers two choices. It changes
 nothing until the user picks one:
 
-- **adopt** the existing database. This needs that install's `.env` so the
-  password matches. The user points the installer at it, and it is copied
-  into `config\`.
+- **adopt** the existing install. The user points the installer at that
+  install's folder. The installer then:
+  1. copies its `.env` into `config\`, so the database password matches
+  2. copies its `uploads\` folder into `%ProgramData%\FilaOps\uploads\`
+  3. checks the copy file by file (count, size and SHA-256 against the
+     source) before the new mount is used
+
+  If the copy does not verify, the installer stops and changes nothing else.
+  The old folder is left in place, and the user removes it later. Without
+  the uploads, database records would point at files the new mount cannot
+  see.
 - **cancel.**
 
 It never creates a second database alongside the first in v1. Running two
@@ -522,6 +596,15 @@ OWNER-UNCONFIRMED.
    nothing is touched (ISSUE-012).
 8. Port 8080 taken: the installer picks 8081 and says so.
 9. The signed `.exe` shows the company as publisher in the UAC prompt.
+10. After a forced migration failure, "Restore the previous version" brings
+    back the prior version's data and images, and the app opens.
+11. Uninstall with default options, then install a newer version: the
+    database starts before the backup, and the backup completes.
+12. With a licence key set and PRO's download blocked during `migrate` only,
+    the backend starts in Community mode and the installer reports that
+    PRO's migrations are pending.
+13. A fresh install's `db`, `migrate` and `backend` containers run with the
+    generated secrets (checked with `docker inspect`), never `changeme`.
 
 ---
 
@@ -571,6 +654,9 @@ Each question has a recommended answer.
    *Recommended: yes.*
 5. **Installer home:** the Core repo, `install/windows/`, with assets on the
    Core release? *Recommended: yes.*
+6. **LAN access in v1:** offer it over plain HTTP with the warning in section
+   3.3, or hold LAN access until HTTPS is added? *Recommended: offer it, off by
+   default, with the warning.*
 
 ## Sources (read 2026-12-14)
 
