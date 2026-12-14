@@ -31,6 +31,15 @@ Kickoff: `docs/kickoffs/2026-12-13-docs-qa-gaps.md`. Branch
 
 The Spooly docs Q&A test (30 questions over the user guide, neural-net-playground) failed the same questions with two different models: the only-admin lockout (both answered "ask an admin"), the database backup (retrieval surfaced the `>` form first), and customer import (one model sent users to a menu that does not exist, and the docs disagreed with each other).
 
+## Review
+
+CodeRabbit (triggered by the owner on the draft): ran, 2 findings, both minor. Counted from the review body and the inline comments; the body lists no findings outside the diff. Both were checked against the code and fixed in the second commit.
+
+Draft replies for the owner to post:
+
+1. Customers is admin-only (`orders.md` line 23): "Fixed: confirmed `adminOnly: true` on the Customers item in `navConfig.js`. The guide now says only administrators see Customers and sends others to an administrator; both quick-reference rows are marked admin only."
+2. Manual-install restart (`troubleshooting.md` line 137): "Fixed: the step now gives Docker (`.env` in the project root, `docker compose up -d`) and manual installs (`backend/.env`, restart the backend) separately, matching `FIRST-RUN-SETUP.md`."
+
 ## Pending for the board
 
 The board's address is not available to this session.

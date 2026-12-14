@@ -134,7 +134,7 @@ Customer accounts are not listed on Team Members, so an administrator cannot res
 
 If no administrator can log in and the setup wizard does not appear (because users already exist in the database), there are two ways back in.
 
-**By email.** This works when email is configured: `SMTP_USER` and `SMTP_PASSWORD` are set and `ADMIN_APPROVAL_EMAIL` is an inbox you can read (see [Email Configuration](../EMAIL_CONFIGURATION.md)). Click **Forgot Password** and enter your admin email. The approval request goes to `ADMIN_APPROVAL_EMAIL`, and its **Approve Reset** link works without logging in. After you approve, the reset link is sent to your account's email address. If email was not configured, you can set it up now: change `.env`, run `docker compose up -d`, then request the reset again.
+**By email.** This works when email is configured: `SMTP_USER` and `SMTP_PASSWORD` are set and `ADMIN_APPROVAL_EMAIL` is an inbox you can read (see [Email Configuration](../EMAIL_CONFIGURATION.md)). Click **Forgot Password** and enter your admin email. The approval request goes to `ADMIN_APPROVAL_EMAIL`, and its **Approve Reset** link works without logging in. After you approve, the reset link is sent to your account's email address. If email was not configured, set it up now, then request the reset again. With Docker, edit the `.env` in the project root and run `docker compose up -d` (`docker compose restart` keeps the old values). For a manual install, edit `backend/.env` and restart the backend.
 
 **In the database.** Generate a new password hash and write it to your user row with `psql`. The [First-Run Setup Guide](../FIRST-RUN-SETUP.md#option-2-reset-via-psql-when-locked-out) has the exact commands for Docker and manual installs.
 
