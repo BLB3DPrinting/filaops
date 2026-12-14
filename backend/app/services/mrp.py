@@ -27,6 +27,7 @@ from app.services.production_order_service import generate_production_order_code
 from app.services import make_buy, open_supply
 from app.services.cost_basis import cost_per_stock_unit, purchase_line_for_stock_quantity
 from app.services import mrp_release
+from app.services import mrp_dates
 
 logger = get_logger(__name__)
 settings = get_settings()
@@ -114,6 +115,8 @@ class ComponentRequirement:
     source_demand_type: Optional[str] = None
     source_demand_id: Optional[int] = None
     due_date: Optional[date] = None
+    # Earliest dated demand behind this requirement (mrp_dates); None = undated
+    demand_due_date: Optional[date] = None
 
 
 @dataclass
@@ -138,6 +141,7 @@ class NetRequirement:
     # MRP_ROUTING_MAKE_BUY is on, when routing materials count too.
     is_made: bool = False
     unit_cost: Decimal = Decimal("0")  # Standard or last cost for costing
+    demand_due_date: Optional[date] = None  # Earliest dated demand (mrp_dates)
 
 
 @dataclass
@@ -215,12 +219,7 @@ class MRPService:
                     source_demand_id=int(po.id),
                     due_date=po.due_date if po.due_date else date.today()
                 )
-                # Aggregate by product_id
-                for req in requirements:
-                    if req.product_id in all_requirements:
-                        all_requirements[req.product_id].gross_quantity += req.gross_quantity
-                    else:
-                        all_requirements[req.product_id] = req
+                mrp_dates.merge_requirements(all_requirements, requirements, po.due_date)
 
             # Step 3a: Include Sales Orders as demand (if feature enabled)
             # This also includes shipping materials (packaging) from BOMs
@@ -233,6 +232,7 @@ class MRPService:
                     )
                     
                     for so in sales_orders:
+                        so_due = so.estimated_completion_date.date() if so.estimated_completion_date else None
                         # Handle both quote_based (single product) and line_item (multiple products) orders
                         if so.order_type == "quote_based" and so.product_id:
                             # Single product from quote
@@ -243,12 +243,7 @@ class MRPService:
                                 source_demand_id=int(so.id),
                                 due_date=so.estimated_completion_date.date() if so.estimated_completion_date else date.today()
                             )
-                            # Aggregate by product_id
-                            for req in requirements:
-                                if req.product_id in all_requirements:
-                                    all_requirements[req.product_id].gross_quantity += req.gross_quantity
-                                else:
-                                    all_requirements[req.product_id] = req
+                            mrp_dates.merge_requirements(all_requirements, requirements, so_due)
                         
                         elif so.order_type == "line_item":
                             # Multiple products from lines
@@ -266,12 +261,7 @@ class MRPService:
                                         source_demand_id=int(so.id),
                                         due_date=so.estimated_completion_date.date() if so.estimated_completion_date else date.today()
                                     )
-                                    # Aggregate by product_id
-                                    for req in requirements:
-                                        if req.product_id in all_requirements:
-                                            all_requirements[req.product_id].gross_quantity += req.gross_quantity
-                                        else:
-                                            all_requirements[req.product_id] = req
+                                    mrp_dates.merge_requirements(all_requirements, requirements, so_due)
                     
                     # Step 3b: Add shipping material requirements
                     # Packaging materials (consume_stage='shipping') from BOMs
@@ -279,10 +269,7 @@ class MRPService:
                         sales_orders, horizon_date
                     )
                     for req in shipping_requirements:
-                        if req.product_id in all_requirements:
-                            all_requirements[req.product_id].gross_quantity += req.gross_quantity
-                        else:
-                            all_requirements[req.product_id] = req
+                        mrp_dates.merge_requirements(all_requirements, [req], req.demand_due_date)
                     
                     # Update orders_processed to include sales orders
                     result.orders_processed += len(sales_orders)
@@ -441,6 +428,7 @@ class MRPService:
             p.id: p for p in
             self.db.query(Product).filter(Product.id.in_(product_ids)).all()
         }
+        vendor_lead_times = mrp_dates.preferred_vendor_lead_times(self.db, products.values())
 
         for req in requirements:
             product = products.get(req.product_id)
@@ -474,6 +462,10 @@ class MRPService:
             # in the product's stock unit, so use the shared cost-basis rule
             # rather than assuming every cost is per KG.
             unit_cost = cost_per_stock_unit(product) or Decimal("0")
+            is_made = make_buy.is_made(self.db, product)
+            lead_time_days, _source = mrp_dates.resolve_lead_time(
+                product, is_made=is_made, vendor_lead_times=vendor_lead_times
+            )
 
             net_req = NetRequirement(
                 product_id=req.product_id,
@@ -486,12 +478,13 @@ class MRPService:
                 incoming_quantity=incoming,
                 safety_stock=safety_stock,
                 net_shortage=net_shortage,
-                lead_time_days=product.lead_time_days or 7,
+                lead_time_days=lead_time_days,
                 reorder_point=product.reorder_point,
                 min_order_qty=product.min_order_qty,
                 has_bom=product.has_bom or False,
-                is_made=make_buy.is_made(self.db, product),
+                is_made=is_made,
                 unit_cost=unit_cost,
+                demand_due_date=req.demand_due_date,
             )
             net_requirements.append(net_req)
 
@@ -569,18 +562,12 @@ class MRPService:
                     # Preserve lead time by shifting due_date forward
                     due_date = start_date + timedelta(days=lead_time)
             else:
-                # Standard calculation
-                due_date = date.today() + timedelta(days=14)  # Default 2 weeks
-                lead_time = shortage.lead_time_days or 7
-                start_date = due_date - timedelta(days=lead_time)
-
-                # Don't create orders with start dates in the past
-                today = date.today()
-                if start_date < today:
-                    start_date = today
-                    # Adjust due date if needed to preserve lead time
-                    if due_date < start_date + timedelta(days=lead_time):
-                        due_date = start_date + timedelta(days=lead_time)
+                # Earliest dated demand, else today + 14 (services.mrp_dates)
+                start_date, due_date = mrp_dates.planned_order_dates(
+                    shortage.demand_due_date,
+                    shortage.lead_time_days or mrp_dates.DEFAULT_LEAD_TIME_DAYS,
+                    date.today(),
+                )
 
             planned_order = PlannedOrder(
                 order_type=order_type,
@@ -773,7 +760,8 @@ class MRPService:
                         parent_product_id=product_id,
                         source_demand_type="sales_order_shipping",
                         source_demand_id=so.id,
-                        due_date=so.estimated_completion_date.date() if so.estimated_completion_date else horizon_date
+                        due_date=so.estimated_completion_date.date() if so.estimated_completion_date else horizon_date,
+                        demand_due_date=so.estimated_completion_date.date() if so.estimated_completion_date else None,
                     )
                     requirements.append(req)
         

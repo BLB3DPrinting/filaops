@@ -355,11 +355,12 @@ class TestCascadeGate:
         assert len(orders) == 1
         return orders[0]
 
-    def test_flag_off_part_is_a_purchase_on_the_default_date(self, db, demand, routing_flag):
+    def test_flag_off_part_is_a_purchase_on_the_demand_date(self, db, demand, routing_flag):
         routing_flag(False)
         order = self._planned_for(db, self._run(db), demand)
         assert order.order_type == "purchase"
-        assert order.due_date == date.today() + timedelta(days=14)
+        # CR-2a: due on the production order's date, no longer today + 14.
+        assert order.due_date == date.today() + timedelta(days=20)
 
     def test_flag_on_part_is_production(self, db, demand, routing_flag):
         routing_flag(True)
