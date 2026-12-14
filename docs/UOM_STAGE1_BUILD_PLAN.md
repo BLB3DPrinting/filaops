@@ -7,7 +7,7 @@
 **Builds:** stage 1 of `docs/UOM_CONVERSION_PLAN.md`, approved 2026-11-11 with all seven recommendations. Section and rule numbers below (4.3, R5, case B) are that plan's.
 **Code read:** Core `main` at a1267fba, plus #1077 (the item form loads the full item). Nothing was run.
 **Reviewed once:** three reviewing agents read the first version and found 59 problems, 15 of them serious. This version is corrected for them. No reviewer has read this version. Section 8 says what I checked myself.
-**Branch (added 2026-11-15):** by your decision of 2026-11-11 the rebuild is built on `uom-rebuild`, not `main`, until stages 1 and 2 are complete. Every pull request of both stages targets that branch, and one pull request brings it to `main` at the end of stage 2. Where this plan says `main` works after a pull request, read `uom-rebuild`.
+**Branch (added 2026-11-15):** by your decision of 2026-11-11 the rebuild is built on `uom-rebuild`, not `main`, until stages 1 and 2 are complete. Every pull request of both stages targets that branch, and one pull request brings it to `main` at the end of stage 2. Where this plan says `main` works after a pull request, read `uom-rebuild`. *(Superseded on 2026-12-14: the branch goes to `main` when stage 1 is complete, with the two stopgaps. See line 3.)*
 
 ---
 
@@ -171,9 +171,9 @@ Choice 1 and the purchase order line's starting unit are not in the plan you app
 ## 1. The short version
 
 - **What it makes true.** One table of units with exact factors on every install (R3). Units that belong to an item, with their size (R4). One conversion module that every converter in the backend calls (R5). A stock unit that cannot be changed once an item has history (R9).
-- **How it is built.** Six pull requests, in order, into the `uom-rebuild` branch. Each starts with its tests, and the branch works after each one. `main` is not touched until the end of stage 2.
+- **How it is built.** Six pull requests, in order, into the `uom-rebuild` branch. Each starts with its tests, and the branch works after each one. `main` is not touched until the end of stage 2. *(Superseded on 2026-12-14: the branch goes to `main` when stage 1 is complete, with the two stopgaps. See line 3.)*
 - **What a user sees.** Units and pack sizes can be set on the item form. Unit pickers show the same list everywhere. Pound and ounce conversions change in the seventh digit. An install whose unit table was empty can receive a gram-stocked material bought by the LB or OZ. Receiving, stock and costs otherwise behave as they do today until stage 2.
-- **Not released on its own.** Decision 6: stages 1 and 2 go out as one release.
+- **Not released on its own.** Decision 6: stages 1 and 2 go out as one release. *(Superseded on 2026-12-14: the branch goes to `main` when stage 1 is complete, with the two stopgaps. See line 3.)*
 - **What I need from you.** Section 3.1 lists eight places where this build plan departs from the plan you approved. Each is yours to overrule.
 
 ---
@@ -187,7 +187,7 @@ Choice 1 and the purchase order line's starting unit are not in the plan you app
 | The `uom-rebuild` branch | Created 2026-11-15 from `main` at `ce860059` | Pull request 1 (BLB3DPrinting/filaops#1079) was moved onto it the same day |
 | A new branch for each pull request, targeting `uom-rebuild` | Mine | In order. The next one may be built on top of the one before it while that one waits for your review |
 
-**Why the rebuild has its own branch.** Once the unit table is filled, an install whose table was empty can receive a material that is not stocked in grams and is bought in a different unit. Today that receipt is refused. It would add grams to an on-hand that is in another unit, which is the fault stage 2 removes. `main` reaches adopters directly: the README clones it and the upgrade guide supports `git pull`. So nothing of stage 1 goes to `main` until stage 2 is finished, and `main` can be tagged and released as usual in the meantime. Fixes that land on `main` are merged into `uom-rebuild` as they arrive, so the pull request that ends stage 2 has no surprises in it.
+**Why the rebuild has its own branch.** Once the unit table is filled, an install whose table was empty can receive a material that is not stocked in grams and is bought in a different unit. Today that receipt is refused. It would add grams to an on-hand that is in another unit, which is the fault stage 2 removes. `main` reaches adopters directly: the README clones it and the upgrade guide supports `git pull`. So nothing of stage 1 goes to `main` until stage 2 is finished, and `main` can be tagged and released as usual in the meantime. Fixes that land on `main` are merged into `uom-rebuild` as they arrive, so the pull request that ends stage 2 has no surprises in it. *(Superseded on 2026-12-14: the branch goes to `main` when stage 1 is complete, with the two stopgaps. See line 3.)*
 
 **What `uom-rebuild` does not have that `main` has** *(checked 2026-11-15)*:
 
@@ -492,7 +492,7 @@ Branch `feat/uom-s1-settle-lines`, on top of pull request 1. Five reviewers read
 
 ### Closing the stage
 
-A rehearsal on a throwaway copy with its own names: a 4.4.0 install with example data and a handful of hand-made problem rows; the preflight run with the new code before the upgrade; the upgrade; each migration's report compared with the preflight. No tag, and nothing goes to `main`: the branch reaches `main` in one pull request at the end of stage 2. Then stage 2's build plan.
+A rehearsal on a throwaway copy with its own names: a 4.4.0 install with example data and a handful of hand-made problem rows; the preflight run with the new code before the upgrade; the upgrade; each migration's report compared with the preflight. No tag, and nothing goes to `main`: the branch reaches `main` in one pull request at the end of stage 2. *(Superseded on 2026-12-14: the branch goes to `main` when stage 1 is complete, with the two stopgaps. See line 3.)* Then stage 2's build plan.
 
 ---
 
