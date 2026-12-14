@@ -107,9 +107,12 @@ jobs:
 
   # Blocked-strings gate (CircleCI: core-blocked-strings). The list comes from
   # the BLOCKED_STRINGS_B64 secret, which pull requests from forks don't get,
-  # so the job is skipped for them.
+  # so the job is skipped for them. Dependabot runs get only Dependabot
+  # secrets, so it is skipped for those too; CircleCI's job still scans them.
   core-blocked-strings:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

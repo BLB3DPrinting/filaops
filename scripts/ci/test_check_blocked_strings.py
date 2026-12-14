@@ -92,6 +92,14 @@ class BlockedStringsGateTests(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("in a file path", result.stdout)
 
+    def test_blocked_string_in_symlink_target_fails(self) -> None:
+        (self.repo / "backend").mkdir(exist_ok=True)
+        (self.repo / "backend" / "link").symlink_to(f"../{SAMPLE[0]}")
+        self.commit("link")
+        result = self.run_gate()
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("symlink target", result.stdout)
+
     def test_paths_outside_scope_are_not_scanned(self) -> None:
         for rel in ("docs/kickoffs/k.md", "docs/reports/r.md", "README.md"):
             self.write(rel, f"{SAMPLE[0]}\n")

@@ -71,15 +71,26 @@ while IFS= read -r -d '' path; do
   [[ "$path" =~ $SCOPE_REGEX ]] || continue
   scanned=$((scanned + 1))
 
-  if printf '%s\n' "$path" | grep -q -i -F -f "$patterns"; then
+  rc=0
+  grep -q -i -F -f "$patterns" <<< "$path" || rc=$?
+  if [ "$rc" -eq 0 ]; then
     echo "blocked-strings: blocked string in a file path: $path"
     hits=$((hits + 1))
+  elif [ "$rc" -ne 1 ]; then
+    echo "blocked-strings: could not check the path $path" >&2
+    exit 2
   fi
   # A symlink's target text counts as its contents, as git stores it.
   if [ -L "$path" ]; then
-    if readlink "$path" | grep -q -i -F -f "$patterns"; then
+    target="$(readlink "$path")" || { echo "blocked-strings: could not read the link $path" >&2; exit 2; }
+    rc=0
+    grep -q -i -F -f "$patterns" <<< "$target" || rc=$?
+    if [ "$rc" -eq 0 ]; then
       echo "blocked-strings: blocked string in symlink target: $path"
       hits=$((hits + 1))
+    elif [ "$rc" -ne 1 ]; then
+      echo "blocked-strings: could not check the link $path" >&2
+      exit 2
     fi
   elif [ -f "$path" ]; then
     rc=0
