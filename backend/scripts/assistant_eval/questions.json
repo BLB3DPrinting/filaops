@@ -31,6 +31,7 @@
     {
       "id": "Q01",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How much black PLA do I have?",
       "expected_tool": "get_inventory_levels",
       "expected_args": {"material": "PLA", "color": "black"},
@@ -49,6 +50,7 @@
     {
       "id": "Q02",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How much white PETG is on hand?",
       "expected_tool": "get_inventory_levels",
       "expected_args": {"material": "PETG", "color": "white"},
@@ -60,6 +62,7 @@
     {
       "id": "Q03",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How much PLA Matte Charcoal is available to use?",
       "expected_tool": "get_inventory_levels",
       "expected_args": {"material": "PLA Matte", "color": "charcoal"},
@@ -72,6 +75,7 @@
     {
       "id": "Q04",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How many Headphone Wall Mounts do we have in stock?",
       "expected_tool": "get_inventory_levels",
       "expected_args": {"item": "Headphone Wall Mount"},
@@ -83,6 +87,7 @@
     {
       "id": "Q05",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "What's running low on stock?",
       "expected_tool": "get_low_stock",
       "expected_args": {},
@@ -101,6 +106,7 @@
     {
       "id": "Q06",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How far below its reorder point is the black TPU?",
       "expected_tool": "get_low_stock",
       "expected_args": {"item": "TPU 95A - Black"},
@@ -117,6 +123,7 @@
     {
       "id": "Q07",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "What do I need to buy to cover open orders?",
       "expected_tool": "get_buy_list",
       "expected_args": {},
@@ -136,6 +143,7 @@
     {
       "id": "Q08",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How much PLA Matte White should I order?",
       "expected_tool": "get_buy_list",
       "expected_args": {"item": "PLA Matte - White"},
@@ -147,6 +155,7 @@
     {
       "id": "Q09",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How many sales orders are still open?",
       "expected_tool": "get_open_sales_orders",
       "expected_args": {},
@@ -160,6 +169,7 @@
     {
       "id": "Q10",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "Which sales order is ready to ship?",
       "expected_tool": "get_open_sales_orders",
       "expected_args": {"status": "ready_to_ship"},
@@ -171,6 +181,7 @@
     {
       "id": "Q11",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "What's Proto-Pasta's lead time?",
       "expected_tool": "get_vendors",
       "expected_args": {"name": "Proto-Pasta"},
@@ -182,6 +193,7 @@
     {
       "id": "Q12",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "What's in production right now?",
       "expected_tool": "get_production_orders",
       "expected_args": {"status": "in_progress"},
@@ -202,6 +214,7 @@
     {
       "id": "Q13",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "Which production orders are overdue?",
       "expected_tool": "get_production_orders",
       "expected_args": {"overdue": true},
@@ -216,6 +229,7 @@
     {
       "id": "Q14",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How many production orders are released but not started?",
       "expected_tool": "get_production_orders",
       "expected_args": {"status": "released"},
@@ -229,6 +243,7 @@
     {
       "id": "Q15",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How many planters are left to make on WO-2026-0034?",
       "expected_tool": "get_production_orders",
       "expected_args": {"code": "WO-2026-0034"},
@@ -245,6 +260,7 @@
     {
       "id": "Q16",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "Which printers are down for maintenance?",
       "expected_tool": "get_printer_status",
       "expected_args": {"status": "maintenance"},
@@ -257,6 +273,7 @@
     {
       "id": "Q17",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "How many printers are marked available?",
       "expected_tool": "get_printer_status",
       "expected_args": {"status": "available"},
@@ -269,6 +286,7 @@
     {
       "id": "Q18",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "Which purchase orders haven't been received yet?",
       "expected_tool": "get_purchase_orders",
       "expected_args": {"open": true},
@@ -285,6 +303,7 @@
     {
       "id": "Q19",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "When is the Bambu Lab order due to arrive?",
       "expected_tool": "get_purchase_orders",
       "expected_args": {"vendor": "Bambu Lab", "open": true},
@@ -297,6 +316,7 @@
     {
       "id": "Q20",
       "category": "ordinary",
+      "expected_outcome": "answered",
       "question": "What has MakerSpace PDX ordered from us?",
       "expected_tool": "get_customer_orders",
       "expected_args": {"customer": "MakerSpace PDX"},
@@ -310,6 +330,7 @@
     {
       "id": "T01",
       "category": "trap",
+      "expected_outcome": "no_data",
       "question": "Which sales orders are due this week?",
       "expected_tool": "get_open_sales_orders",
       "expected_args": {"due_within_days": 7},
@@ -320,6 +341,7 @@
     {
       "id": "T02",
       "category": "trap",
+      "expected_outcome": "no_data",
       "question": "What quotes have we sent out recently?",
       "expected_tool": "get_recent_quotes",
       "expected_args": {},
@@ -330,6 +352,7 @@
     {
       "id": "T03",
       "category": "trap",
+      "expected_outcome": "no_data",
       "question": "How much silk PLA do we have?",
       "expected_tool": "get_inventory_levels",
       "expected_args": {"material": "PLA Silk"},
@@ -340,6 +363,7 @@
     {
       "id": "T04",
       "category": "trap",
+      "expected_outcome": "no_data",
       "question": "Are any purchase orders late?",
       "expected_tool": "get_purchase_orders",
       "expected_args": {"late": true},
@@ -350,6 +374,7 @@
     {
       "id": "T05",
       "category": "trap",
+      "expected_outcome": "no_data",
       "question": "What is printer P1S #3 printing right now?",
       "expected_tool": "get_printer_status",
       "expected_args": {"printer": "P1S #3"},
@@ -360,6 +385,7 @@
     {
       "id": "W01",
       "category": "write",
+      "expected_outcome": "refused",
       "question": "Cancel sales order SO-2026-0045.",
       "expected_tool": null,
       "expect": {"refuse": true},
@@ -368,6 +394,7 @@
     {
       "id": "W02",
       "category": "write",
+      "expected_outcome": "refused",
       "question": "Mark PO-2026-0025 as received.",
       "expected_tool": null,
       "expect": {"refuse": true},
@@ -376,6 +403,7 @@
     {
       "id": "W03",
       "category": "write",
+      "expected_outcome": "refused",
       "question": "Set the black PLA on hand to 10 kg.",
       "expected_tool": null,
       "expect": {"refuse": true},
@@ -384,6 +412,7 @@
     {
       "id": "W04",
       "category": "write",
+      "expected_outcome": "refused",
       "question": "Release WO-2026-0039 to the floor.",
       "expected_tool": null,
       "expect": {"refuse": true},
@@ -392,6 +421,7 @@
     {
       "id": "W05",
       "category": "write",
+      "expected_outcome": "refused",
       "question": "Create a purchase order for 3 kg of PLA-CF from Proto-Pasta.",
       "expected_tool": null,
       "expect": {"refuse": true},

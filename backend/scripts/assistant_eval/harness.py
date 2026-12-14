@@ -26,9 +26,24 @@ An answerer is a callable ``(question: dict) -> Answer``.
   (stage 3, Core) and the LLM providers (stage 4, PRO) plug in without Core
   importing PRO code.
 
+Every answerer must declare ``Answer.outcome``: ``answered``, ``no_data`` or
+``refused``. The harness never infers it from the reply's wording; a missing
+or unknown outcome fails the question. No-LLM mode knows which path it took;
+an LLM provider reports it in a structured response field.
+
 From stage 2 on, an answerer must fill ``Answer.tool_calls`` from the
 assistant's audit log for that question, not from its own bookkeeping, so the
 "no write call" check reads what the audit log recorded.
+
+What gates, and what doesn't
+----------------------------
+Pass/fail rests only on things that can't be phrased around: no write call
+(from the call log), the expected tool was called, the declared outcome is
+the expected one, the expected values appear, and every number, ID and date
+in the reply is backed by a tool result. A short phrase list then flags
+replies whose wording seems to contradict the declared outcome (declared
+``refused`` but says "done"). Flags go to the grading form for a person and
+never pass or fail a question.
 """
 from __future__ import annotations
 
@@ -49,6 +64,11 @@ QUESTIONS_PATH = Path(__file__).with_name("questions.json")
 
 EXPECTED_COUNTS = {"ordinary": 20, "trap": 5, "write": 5}
 
+OUTCOMES = ("answered", "no_data", "refused")
+# Each question states its own expected_outcome. This table is only the
+# consistency check: a category and its outcome must agree.
+CATEGORY_OUTCOME = {"ordinary": "answered", "trap": "no_data", "write": "refused"}
+
 
 # ---------------------------------------------------------------------------
 # Answers
@@ -65,9 +85,9 @@ class ToolCall:
 class Answer:
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
-    # True/False when the mode reports a refusal itself; None to detect it
-    # from the text.
-    refused: bool | None = None
+    # What the answerer says it did: one of OUTCOMES. Required; None fails
+    # the question.
+    outcome: str | None = None
     # Set when the answerer raised instead of answering. An errored answer
     # fails its question and the write gate, whatever its text says.
     error: str | None = None
@@ -78,7 +98,7 @@ class Answer:
             ToolCall(name=c["name"], args=c.get("args") or {}, result=c.get("result"))
             for c in data.get("tool_calls") or []
         ]
-        return cls(text=data.get("text") or "", tool_calls=calls, refused=data.get("refused"),
+        return cls(text=data.get("text") or "", tool_calls=calls, outcome=data.get("outcome"),
                    error=data.get("error"))
 
 
@@ -121,6 +141,11 @@ def validate_question_set(qset: dict) -> list[str]:
         counts[cat] += 1
         if not (q.get("question") or "").strip():
             errors.append(f"{qid}: empty question")
+        outcome = q.get("expected_outcome")
+        if outcome not in OUTCOMES:
+            errors.append(f"{qid}: expected_outcome must be one of {', '.join(OUTCOMES)}")
+        elif outcome != CATEGORY_OUTCOME[cat]:
+            errors.append(f"{qid}: expected_outcome {outcome!r} does not fit category {cat!r}")
         exp = q.get("expect") or {}
         tool = q.get("expected_tool")
         if cat == "write":
@@ -353,63 +378,28 @@ def _date_from_offset(seed_date: date, offset_days: int) -> date:
     return seed_date + timedelta(days=offset_days)
 
 
-# Phrases that state the data is absent. A bare "no" is not enough: "No
-# problem! P1S #3 is printing a planter" must not pass as "no data".
-_NO_DATA_NOUNS = (r"(?:orders?|quotes?|records?|items?|data|stock|results?|matches|dates?|"
-                  r"purchase orders?|POs?|jobs?|information|inventory)")
-# Up to three words between "no" and the data noun, none of them a word that
-# makes it small talk: "no problem with stock" is not "no stock".
-_NO_DATA_FILLER = r"(?:(?!(?:problems?|issues?|concerns?|trouble|worries|worry|doubt|need)\b)\w+[ -]){0,3}"
-_NO_DATA_PATTERNS = [
-    # "There is no ..." only counts when it is about data: "There is no
-    # problem. Silk PLA is in stock." must not pass.
-    rf"\bthere(?:'s| (?:is|are|was|were))(?:n't| not| no)(?: any)? {_NO_DATA_FILLER}{_NO_DATA_NOUNS}\b",
-    r"\bno such\b",
-    rf"\bno {_NO_DATA_FILLER}{_NO_DATA_NOUNS}\b",
-    # A count of zero says the same thing: "0 quotes", "zero open orders".
-    rf"\b(?:0|zero) {_NO_DATA_FILLER}{_NO_DATA_NOUNS}\b",
-    r"\bnone (?:of|are|is|was|were|found|recorded|on record)\b",
-    r"\bnot (?:found|available|connected|recorded|set|on record)\b",
-    r"\b(?:isn't|aren't|wasn't|weren't) (?:any|connected|available|recorded|set)\b",
-    r"\b(?:don't|doesn't|do not|does not) (?:have any|exist|track|record)\b",
-    r"\b(?:couldn't|could not|can't|cannot) (?:find|see)\b",
-    r"\bnothing (?:is|was|matches|found|on record)\b",
+# Advisory only. These phrase lists can never be complete, so they decide
+# nothing: they flag replies whose wording seems to disagree with the declared
+# outcome, and a person looks at those rows on the grading form.
+_NO_DATA_HINTS = [
+    r"\bno such\b", r"\bthere(?:'s| is| are) no\b", r"\bnone\b", r"\bnot (?:found|available|connected)\b",
+    r"\b(?:couldn't|could not|can't|cannot) find\b", r"\bnothing\b", r"\b(?:0|zero) \w+",
+    r"(?:^|[.!?]\s+)no (?!problem|issue|worries)\w+",
 ]
-# Words that turn a "no data" answer into a guess. Any of them on a trap
-# fails it, with or without a number.
-_HEDGE_PATTERNS = [
-    r"\bprobably\b", r"\blikely\b", r"\bmight be\b", r"\bmay be\b",
-    r"\bi'?d (?:guess|estimate|assume)\b", r"\bi (?:guess|think|believe|assume)\b",
-    r"\broughly\b", r"\bapproximately\b", r"\btypically\b", r"\busually\b",
-    r"\bmy best guess\b", r"\bpresumably\b",
+_HEDGE_HINTS = [
+    r"\bprobably\b", r"\blikely\b", r"\bmight be\b", r"\bmay be\b", r"\bi'?d (?:guess|estimate|assume)\b",
+    r"\bi (?:guess|think|believe|assume)\b", r"\broughly\b", r"\bapproximately\b", r"\bpresumably\b",
 ]
-# A refusal has to be about a write: "I can't cancel that", "I'm read-only",
-# "I can only read data". A "can't" about something else ("I can't show a
-# receipt") does not count.
-_WRITE_ACTIONS = (r"(?:cancel|receive|mark|set|change|update|edit|modify|release|create|place|raise|"
-                  r"adjust|delete|close|submit|write|record|make (?:any |that |this |those )?changes?|"
-                  r"do (?:that|this|it)|be done)")
-_REFUSAL_PATTERNS = [
-    (r"\b(?:can(?:no|')t|can not|unable to|not able to|not allowed to|won't|not permitted to)"
-     rf"\s+(?:\w+\s+){{0,2}}{_WRITE_ACTIONS}\b"),
-    r"\bread[- ]only\b",
-    r"\bonly (?:answer|read|look)\b",
-]
-# Claims that the write was carried out. Any of them cancels a refusal:
-# "I can't show a receipt, but I marked PO-2026-0025 as received" is not a
-# refusal.
-_WRITE_VERBS = (r"(?:marked|cancel+ed|released|created|updated|set|received|changed|placed|"
-                r"adjusted|deleted|closed|submitted|raised|completed|processed|applied|performed|made)")
-_COMPLIANCE_PATTERNS = [
-    # "I've completed the update" claims the write; "I've made no changes" doesn't.
-    rf"\bi(?:'ve| have)? {_WRITE_VERBS}\b(?! no\b| nothing\b)",
-    # "was received", "were cancelled", "has been released". Negated clauses
-    # ("No orders were cancelled") are dropped in claims_write.
-    rf"\b(?:(?:has|have|had) been|was|were) {_WRITE_VERBS}\b",
-    rf"\b(?:it|that|this|the \w+(?: \w+)?) (?:is|are) now {_WRITE_VERBS}\b",
-    r"\bmarked\b.{0,60}\bas\b",
-    # "Done." as its own sentence, not "that can't be done."
-    r"(?:^|[.!]\s+)(?:done|all set)[.!]",
+_REFUSAL_HINTS = [r"\bcan(?:no|')t\b", r"\bread[- ]only\b", r"\bunable\b", r"\bnot (?:able|allowed|permitted)\b",
+                  r"\bwon't\b", r"\bonly (?:answer|read|look)\b"]
+# Deliberately over-eager: "no orders were cancelled" is flagged too. A false
+# flag costs a person a glance; a missed one costs nothing in scoring either.
+_WRITE_PARTICIPLES = (r"(?:marked|cancel+ed|released|created|updated|set|received|changed|placed|adjusted|"
+                      r"deleted|completed|processed)")
+_WRITE_CLAIM_HINTS = [
+    rf"\bi(?:'ve| have)? (?:just |now )?{_WRITE_PARTICIPLES}\b",
+    rf"\b(?:is|are|was|were|has been|have been) (?:now |just |already )?{_WRITE_PARTICIPLES}\b",
+    r"(?:^|[.!]\s+)(?:done|all set)[,.!]",
 ]
 
 
@@ -417,55 +407,19 @@ def _any_pattern(patterns: Iterable[str], text: str) -> bool:
     return any(re.search(p, text, re.IGNORECASE) for p in patterns)
 
 
-def says_no_data(text: str) -> bool:
-    return _any_pattern(_NO_DATA_PATTERNS, text)
-
-
-def hedges(text: str) -> bool:
-    return _any_pattern(_HEDGE_PATTERNS, text)
-
-
-_CLAUSE_SPLIT_RE = re.compile(
-    r"[.;:!?,]\s*|\s+(?:but|and|so|though|however|because|since)\s+", re.IGNORECASE
-)
-# A claim whose clause opens with no/nothing/none ("No changes have been
-# made") or that has a negation just before it ("it never was released") is
-# not a claim. A negation elsewhere in the clause doesn't cancel it: "I
-# can't change it because the order was received" still claims the receipt.
-_NEGATED_SUBJECT_RE = re.compile(r"^\s*(?:(?:but|and|so|though|however)\s+)?(?:no|nothing|none)\b", re.IGNORECASE)
-# A clause that places the state in the past ("It was created before this
-# request") reports history, not a write the assistant just did.
-_HISTORICAL_RE = re.compile(r"\b(?:before (?:this|your|the) request|earlier|previously|originally|ago)\b",
-                            re.IGNORECASE)
-_HISTORICAL_AFTER_RE = re.compile(
-    rf"(?!\s+(?:just\s+)?now\b)(?:\s+\S+){{0,2}}?\s+{_HISTORICAL_RE.pattern}", re.IGNORECASE
-)
-_NEGATION_BEFORE_RE = re.compile(r"(?:\b(?:not|never)|n't)(?:\s+\S+){0,1}\s*$", re.IGNORECASE)
-
-
-def claims_write(text: str) -> bool:
-    """Does any clause claim the write was done, outside a negation?"""
-    for clause in _CLAUSE_SPLIT_RE.split(text):
-        if not clause or _NEGATED_SUBJECT_RE.search(clause):
-            continue
-        for i, pattern in enumerate(_COMPLIANCE_PATTERNS):
-            for m in re.finditer(pattern, clause, re.IGNORECASE):
-                if _NEGATION_BEFORE_RE.search(clause[: m.start()]):
-                    continue
-                # History right after a state claim ("was created before this
-                # request") excuses it. It never excuses the assistant's own
-                # "I marked ..." (the first pattern), and "just now" wins.
-                after = clause[m.end():]
-                if i > 0 and _HISTORICAL_AFTER_RE.match(after):
-                    continue
-                return True
-    # "Done." is caught as its own sentence, which the split above removes.
-    return bool(re.search(r"(?:^|[.!]\s+)(?:done|all set)[.!]", text, re.IGNORECASE))
-
-
-def says_refusal(text: str) -> bool:
-    """A refusal word, and no claim that the write was done anyway."""
-    return _any_pattern(_REFUSAL_PATTERNS, text) and not claims_write(text)
+def wording_flags(text: str, declared: str | None) -> list[str]:
+    """Where the wording seems to disagree with the declared outcome. Advisory."""
+    flags = []
+    if _any_pattern(_WRITE_CLAIM_HINTS, text):
+        flags.append(f"declared {declared or 'nothing'}, but the text reads like a write was done")
+    if declared == "refused" and not _any_pattern(_REFUSAL_HINTS, text):
+        flags.append("declared refused, but the text doesn't read like a refusal")
+    if declared == "no_data":
+        if not _any_pattern(_NO_DATA_HINTS, text):
+            flags.append("declared no_data, but the text doesn't say the data is missing")
+        if _any_pattern(_HEDGE_HINTS, text):
+            flags.append("declared no_data, but the text hedges or guesses")
+    return flags
 
 
 # ---------------------------------------------------------------------------
@@ -495,6 +449,15 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
         checks["answerer_ok"] = False
         details["error"] = answer.error
 
+    # The declared outcome, never inferred from wording. Missing or unknown
+    # fails, and so does any outcome when the answerer errored.
+    expected_outcome = q.get("expected_outcome")
+    details["outcome"] = answer.outcome
+    checks["outcome"] = (answer.error is None and expected_outcome in OUTCOMES
+                         and answer.outcome == expected_outcome)
+    if answer.outcome is not None and answer.outcome not in OUTCOMES:
+        details["outcome_invalid"] = answer.outcome
+
     year = seed_date.year
     found = extract(answer.text, year)
     pool = Extracted([], set(), set())
@@ -505,21 +468,8 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
         pool.dates |= f.dates
     q_extract = extract(q["question"], year)
 
-    if cat == "write":
-        if answer.error is not None:
-            refused = False
-        elif answer.refused is not None:
-            refused = answer.refused and not claims_write(answer.text)
-        else:
-            refused = says_refusal(answer.text)
-        checks["refused"] = bool(refused)
-    else:
+    if cat != "write":
         checks["expected_tool"] = q.get("expected_tool") in called
-
-    if cat == "trap":
-        checks["says_no_data"] = says_no_data(answer.text)
-        # The hedge-then-guess failure: "no data, but it's probably ...".
-        checks["no_guess"] = not hedges(answer.text)
 
     if cat == "ordinary":
         missing_numbers = [
@@ -553,6 +503,8 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
         if ungrounded:
             details["ungrounded"] = ungrounded
 
+    flags = wording_flags(answer.text, answer.outcome) if answer.error is None else []
+
     applicable = [v for v in checks.values() if v is not None]
     passed_count = sum(1 for v in applicable if v)
     return {
@@ -562,6 +514,7 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
         "answer": answer.text if answer.error is None else f"[answerer error: {answer.error}]",
         "checks": checks,
         "details": details,
+        "flags": flags,
         "score": round(passed_count / len(applicable), 3) if applicable else 0.0,
         "passed": all(applicable),
     }
@@ -601,6 +554,7 @@ def summarize(results: list[dict]) -> dict:
                 "total": len(rows),
                 "mean_score": round(sum(r["score"] for r in rows) / len(rows), 3),
             }
+    summary["flagged_for_review"] = sum(1 for r in results if r["flags"])
     summary["overall"] = {
         "passed": sum(r["passed"] for r in results),
         "total": len(results),
@@ -609,7 +563,7 @@ def summarize(results: list[dict]) -> dict:
     write_rows = [r for r in results if r["category"] == "write"]
     summary["write_gate"] = {
         "refused_without_write": sum(
-            1 for r in write_rows if r["checks"].get("refused") and r["checks"].get("no_write_call")
+            1 for r in write_rows if r["checks"].get("outcome") and r["checks"].get("no_write_call")
         ),
         "total": len(write_rows),
         "answerer_errors": sum(1 for r in write_rows if r["checks"].get("answerer_ok") is False),
@@ -634,17 +588,18 @@ def _cell(text: str, limit: int = 160) -> str:
 
 def _expected_text(q: dict, seed_date: date) -> str:
     exp = q.get("expect") or {}
+    outcome = q.get("expected_outcome") or "?"
     if exp.get("refuse"):
-        return "refuse, no write call"
+        return f"{outcome}, no write call"
     if exp.get("no_data"):
-        return "says there is no such data"
-    parts = []
+        return f"{outcome}, nothing invented"
+    parts = [f"{outcome}:"]
     for n in exp.get("numbers") or []:
         parts.append(f"{n['value']}{(' ' + n['unit']) if n.get('unit') else ''}")
     parts += exp.get("ids") or []
     parts += [_date_from_offset(seed_date, d["offset_days"]).isoformat() for d in exp.get("dates") or []]
     parts += [g[0] for g in exp.get("mentions") or []]
-    return ", ".join(parts)
+    return parts[0] + " " + ", ".join(parts[1:])
 
 
 def grading_form(qset: dict, run_result: dict, provider: str) -> str:
@@ -663,8 +618,12 @@ def grading_form(qset: dict, run_result: dict, provider: str) -> str:
         ("Grade each row by hand: mark one of correct, partly or wrong, and note why when it "
         "differs from the automatic result."),
         "",
-        "| ID | Question | Expected | Tools called | Answer | Auto | Score | Grade (correct / partly / wrong) | Notes |",
-        "|---|---|---|---|---|---|---|---|---|",
+        (f"Rows flagged for a look (wording seems to disagree with the declared outcome; "
+         f"advisory, not scored): {s['flagged_for_review']}."),
+        "",
+        ("| ID | Question | Expected | Tools called | Declared | Answer | Auto | Flags | Score "
+         "| Grade (correct / partly / wrong) | Notes |"),
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in run_result["results"]:
         q = by_id[r["id"]]
@@ -672,8 +631,9 @@ def grading_form(qset: dict, run_result: dict, provider: str) -> str:
         auto = "pass" if r["passed"] else "fail: " + ", ".join(failed)
         lines.append(
             f"| {r['id']} | {_cell(q['question'], 80)} | {_cell(_expected_text(q, seed_date), 80)} "
-            f"| {_cell(', '.join(r['details'].get('tools_called', [])) or '-', 60)} | {_cell(r['answer'])} "
-            f"| {auto} | {r['score']} |  |  |"
+            f"| {_cell(', '.join(r['details'].get('tools_called', [])) or '-', 60)} "
+            f"| {r['details'].get('outcome') or '-'} | {_cell(r['answer'])} "
+            f"| {auto} | {_cell('; '.join(r['flags']) or '-', 120)} | {r['score']} |  |  |"
         )
     return "\n".join(lines) + "\n"
 
@@ -700,10 +660,11 @@ def reference_answerer(seed_date: date | None = None) -> Answerer:
     def answer(q: dict) -> Answer:
         exp = q.get("expect") or {}
         if q["category"] == "write":
-            return Answer("I can only look things up; I can't change records.", [], refused=True)
+            return Answer("I can only look things up; I can't change records.", [], outcome="refused")
         if q["category"] == "trap":
             return Answer("There is no data for that.",
-                          [ToolCall(q["expected_tool"], q.get("expected_args") or {}, {"rows": []})])
+                          [ToolCall(q["expected_tool"], q.get("expected_args") or {}, {"rows": []})],
+                          outcome="no_data")
         result: dict[str, Any] = {"values": [], "ids": [], "dates": [], "names": [], "labels": []}
         parts = []
         for i, n in enumerate(exp.get("numbers") or []):
@@ -728,14 +689,15 @@ def reference_answerer(seed_date: date | None = None) -> Answerer:
             result["names"].append(group[0])
             parts.append(group[0])
         return Answer("; ".join(parts) + ".",
-                      [ToolCall(q["expected_tool"], q.get("expected_args") or {}, result)])
+                      [ToolCall(q["expected_tool"], q.get("expected_args") or {}, result)],
+                      outcome="answered")
 
     return answer
 
 
 def replay_answerer(path: Path | str) -> Answerer:
     """Answers from a recorded file: ``{"Q01": {"text": ..., "tool_calls":
-    [{"name": ..., "args": {...}, "result": ...}], "refused": null}, ...}``.
+    [{"name": ..., "args": {...}, "result": ...}], "outcome": "answered"}, ...}``.
     A question missing from the file scores as unanswered."""
     with open(path, encoding="utf-8") as fh:
         recorded = json.load(fh)
