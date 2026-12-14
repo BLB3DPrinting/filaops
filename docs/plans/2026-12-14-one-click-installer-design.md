@@ -1,7 +1,7 @@
-# One-click Core installer for non-developers: design note (CR-5)
+# One-click Core installer for non-developers: design note
 
 Status: **DRAFT for owner sign-off.** No installer code is written until the
-owner approves this note. The build is CR-5b.
+owner approves this note. The build is a separate, later step.
 
 Date: 2026-12-14. Grounded in Core `main` at `d18a3f0`.
 
@@ -25,10 +25,10 @@ the data unless the user explicitly asks to delete it.
 
 Two owner decisions frame the note:
 
-- **D6.** Docker Desktop is the v1 path, and nothing in v1 may block a later
+- **Docker Desktop first.** Docker Desktop is the v1 path, and nothing in v1 may block a later
   native distributable (v2). Section 6 sketches v2, including how PRO ships
   inside it.
-- **D7.** The installer is code-signed before any public release. Section 7
+- **Signed before public release.** The installer is code-signed before any public release. Section 7
   compares a standard OV certificate with Azure Artifact Signing, which was
   called Trusted Signing until 2026.
 
@@ -57,24 +57,18 @@ signs off. The open questions are in section 11.
 | Images | None are published. Compose uses `build:` from source. | **Prerequisite**: CI must publish versioned images (section 8, step 0). |
 | Install method | `FILAOPS_INSTALL_METHOD` = `docker`, `tauri` or `manual` (`app/core/version.py`). It chooses the update instructions the UI shows. | A slot for a desktop shell already exists. The installer sets it (section 3.8). |
 | First-Run Setup | With zero users, the SPA redirects to `/onboarding`, and `GET /api/v1/setup/status` returns `needs_setup: true` (`docs/FIRST-RUN-SETUP.md`). | The browser just opens the app root. The SPA does the redirect. |
-| Update Now | On a stock Docker install, Update Now returns 503, and its dialog promises a backup the code never takes (board note from the 7 Dec docs review). | The installer is the upgrade path, so the dialog should say so (section 3.8). |
-
-**Overlap to reconcile (owner).** Earlier Windows one-click install work,
-with a kickoff dated 10 Dec, sits uncommitted in a worktree on the owner's PC
-(`windows-install`). This note was written without reading it, because it is
-not on GitHub. Before CR-5b starts, the owner compares it with this note and
-decides what carries over (open question 6).
+| Update Now | On a stock Docker install, Update Now returns 503, and its dialog promises a backup the code never takes (a known issue found in a 7 Dec docs review). | The installer is the upgrade path, so the dialog should say so (section 3.8). |
 
 Adjacent work that is **not** this installer: `filaops-deployments` has a
 review-only Windows Docker Desktop package skeleton for the **local printer
 bridge** (`scripts/local-windows-docker-package.ps1`). It is a different
 component, but it has the same shape: a gated install preview, a placeholder
-env file and a validator. CR-5b should reuse its validator pattern rather than
+env file and a validator. The installer build should reuse its validator pattern rather than
 invent a second one.
 
 ---
 
-## 2. Decision D6: Docker Desktop for v1
+## 2. Owner decision: Docker Desktop for v1
 
 Decided by the owner. Recorded here with the costs it brings.
 
@@ -95,8 +89,7 @@ read 2026-12-14). Larger companies need a paid Docker subscription. The install
 page and the installer's first screen say this in one line.
 
 **Out of scope for v1:** macOS and Linux installers. Linux users keep the
-compose path, and the Self-hosted launch front's P1 (a stranger installs on
-Linux from the site) stays its own item. The Windows installer reuses the same
+compose path, and a Linux install from the website stays a separate item. The Windows installer reuses the same
 images and installer compose file, so that path does not diverge.
 
 ---
@@ -246,12 +239,12 @@ compose (`service_completed_successfully`). The installer adds two things:
 - the backup in step 5, before any migration
 - keeping the `migrate` output in `logs\`
 
-That output is also the cheap first step towards the "persistent migration
-report" note on the unit-rebuild row.
+That output is also a cheap first step towards a persistent migration
+report.
 
 **The browser.** The installer does not decide what the user sees. It opens
 the root, and Core's existing First-Run Setup takes over. The language step
-planned for First-Run Setup (CR-1a) lands there too, with no installer change.
+planned for First-Run Setup lands there too, with no installer change.
 
 ### 3.6 Backup set
 
@@ -268,9 +261,9 @@ One script, `filaops-backup.ps1`, is used by upgrade, uninstall and the
 - `manifest.json`: version, alembic revision(s) (`alembic current`, Core and
   PRO), file sizes and SHA-256 of each file
 
-It keeps the newest 10 sets and asks before deleting older ones. This
-supplies the "backup script on the real mounts" from the CI/releases row for
-Windows installer users.
+It keeps the newest 10 sets and asks before deleting older ones. This is also
+the backup script, covering the real mounts, that the planned nightly backups
+need.
 
 Because the backup contains the secrets and `install_uuid`, the installer
 says once, in plain words, to treat it like a password.
@@ -298,7 +291,7 @@ Docker Desktop itself is never uninstalled. Other software may use it.
 Reinstall finds `filaops.env` and the volumes and runs in **repair** or
 **upgrade** mode, so the shop's data and logins come back.
 
-### 3.8 Small Core changes the installer needs (part of CR-5b)
+### 3.8 Small Core changes the installer needs (part of the installer build)
 
 - **Install method.** The installer sets `FILAOPS_INSTALL_METHOD=docker`
   today. The proposal is a new value, `windows-installer`, whose update
@@ -306,7 +299,7 @@ Reinstall finds `filaops.env` and the volumes and runs in **repair** or
   then be hidden for this method, which removes the 503 and the backup
   promise. **OWNER-UNCONFIRMED**: this is a small Core change.
 - **Health endpoint.** The installer polls `/api/v1/system/health` through
-  nginx. CR-5b checks that this works unauthenticated through the proxy
+  nginx. The installer build checks that this works unauthenticated through the proxy
   before relying on it, and otherwise uses `/api/v1/system/version`.
 - No schema change and no migration.
 
@@ -385,7 +378,7 @@ FilaOps instances on one PC is not a v1 goal.
   - Windows service management
   - a bigger support surface
 
-  This is the cost D6 deferred.
+  This is the cost the Docker-first decision deferred.
 
 ### 6.2 What v1 must keep identical so v2 is not blocked
 
@@ -395,7 +388,7 @@ FilaOps instances on one PC is not a v1 goal.
    overrides or the Windows registry.
 2. **Data directory.** `%ProgramData%\FilaOps\{config,uploads,backups,logs}`
    as in section 3.2. v2 adds `pgdata\` and `plugins\`.
-3. **Migration runner.** In CR-5b, the logic of `docker-migrate.sh` moves into
+3. **Migration runner.** In the installer build, the logic of `docker-migrate.sh` moves into
    one Python entry point, `python -m app.migrate`:
    - the newer-database check and its message
    - Core `alembic upgrade head`
@@ -448,7 +441,7 @@ The v2 installer detects a v1 install (`install.json` with
 
 ---
 
-## 7. Decision D7: code signing
+## 7. Owner decision: code signing
 
 What gets signed:
 
@@ -461,7 +454,7 @@ Optionally later, the images too (cosign). That is not required for v1.
 | | Standard OV certificate | Azure Artifact Signing (was Trusted Signing) |
 | --- | --- | --- |
 | Cost | About $130–$400 a year from the major CAs, some plus a hardware token (about $380 at one CA). Budget CAs are lower. | Basic tier about **$9.99 a month** (about $120 a year), 5,000 signatures a month. A Premium tier has 100,000. Microsoft's price page showed no figures when read, so the price is from Microsoft Learn and third parties. |
-| Who can get it | Any organisation that passes CA validation | Organisations in the US, Canada, EU and UK. Individuals in the US and Canada only. BLB3D's LLC qualifies by country. |
+| Who can get it | Any organisation that passes CA validation | Organisations in the US, Canada, EU and UK. Individuals in the US and Canada only. A US company qualifies by country. |
 | Key storage | Must be on a hardware token or HSM since June 2023 (CA/B Forum). Signing from CI then needs a cloud HSM or the CA's cloud signing service. | Microsoft holds the keys. CI signs through an Azure identity with no token. |
 | Certificate life | 460 days at most for certificates issued from March 2026, then reissue | Short-lived certificates renewed by Microsoft. The publisher identity stays the same. |
 | SmartScreen | Reputation builds over downloads. No instant trust. | The same: reputation builds over time, and Microsoft says initial warnings are expected. |
@@ -470,7 +463,7 @@ Optionally later, the images too (cosign). That is not required for v1.
 | Signs `.ps1` too | Yes (`Set-AuthenticodeSignature` with the certificate) | UNVERIFIED for our exact toolchain. Check before relying on it. If it can't, sign only the `.exe` and embed the scripts in it. |
 
 **Recommendation (OWNER-UNCONFIRMED): Azure Artifact Signing, Basic tier, in
-the LLC's name.**
+the company's name.**
 
 - It is cheaper.
 - It needs no hardware token, so it can sign from CI (CircleCI) without a
@@ -483,8 +476,8 @@ identity validation stalls. Two things to check with Microsoft before paying:
 - the organisation validation requirements (business age, D-U-N-S)
 - `.ps1` support
 
-Either way, **no public installer ships unsigned** (D7). Internal test builds
-for the owner's PC may be unsigned and are labelled as such.
+Either way, **no public installer ships unsigned**. Internal test builds
+may be unsigned and are labelled as such.
 
 SmartScreen will warn on the first releases with either option. The install
 page and the video show the "More info → Run anyway" screen once, honestly,
@@ -492,7 +485,7 @@ until reputation builds.
 
 ---
 
-## 8. CR-5b build plan (after sign-off)
+## 8. Installer build plan (after sign-off)
 
 Each step is a separate PR. The sizes are estimates.
 
@@ -501,16 +494,15 @@ Each step is a separate PR. The sizes are estimates.
 | 0 | Publish versioned backend and frontend images (tag plus digest) to a registry on release | Core CI (CircleCI; GitHub Actions is billing-locked) | M | Prerequisite. Registry choice: GHCR is the default, owner to confirm. |
 | 1 | Shared migration runner `python -m app.migrate`; `docker-migrate.sh` becomes a wrapper; per-run report file | Core | S–M | Same behaviour and same messages. Tests cover the newer-DB message. |
 | 2 | `FILAOPS_INSTALL_METHOD=windows-installer` and its update instructions; hide Update Now for it | Core | S | |
-| 3 | `install/windows/`: compose generator and its CI drift check, the backup script, the install/upgrade/uninstall scripts | Core | L | Scripts testable with Pester. Paths under `install/` are covered by the CR-8 provenance gate. |
-| 4 | Inno Setup project, signing step in CI, support bundle | Core | M | Needs the signing account from D7. |
+| 3 | `install/windows/`: compose generator and its CI drift check, the backup script, the install/upgrade/uninstall scripts | Core | L | Scripts testable with Pester. Paths under `install/` are covered by the provenance CI check. |
+| 4 | Inno Setup project, signing step in CI, support bundle | Core | M | Needs the signing account from section 7. |
 | 5 | Install page and the video script | Core docs | S | |
 
-Where the installer lives, which answers the Self-hosted launch row's D10 for
-Windows: the **Core repo, `install/windows/`**, because it contains no PRO
+Where the Windows installer lives: the **Core repo, `install/windows/`**, because it contains no PRO
 code. Release assets go on the Core GitHub release next to the source.
 OWNER-UNCONFIRMED.
 
-**Acceptance for CR-5b**, run on clean Windows 10 and Windows 11 VMs:
+**Acceptance for the installer build**, run on clean Windows 10 and Windows 11 VMs:
 
 1. A fresh PC with no Docker gets the Docker prompt, survives the reboot,
    resumes, and opens First-Run Setup with no command typed.
@@ -529,7 +521,7 @@ OWNER-UNCONFIRMED.
 7. A second checkout's compose already running on the PC is detected, and
    nothing is touched (ISSUE-012).
 8. Port 8080 taken: the installer picks 8081 and says so.
-9. The signed `.exe` shows the LLC as publisher in the UAC prompt.
+9. The signed `.exe` shows the company as publisher in the UAC prompt.
 
 ---
 
@@ -555,7 +547,7 @@ OWNER-UNCONFIRMED.
 
 ## 10. Out of scope
 
-Out of scope for this note and for CR-5b:
+Out of scope for this note and for the installer build:
 
 - macOS and Linux installers
 - HTTPS on the LAN
@@ -570,7 +562,7 @@ Out of scope for this note and for CR-5b:
 
 Each question has a recommended answer.
 
-1. **Signing:** Azure Artifact Signing Basic in the LLC's name, with OV as the
+1. **Signing:** Azure Artifact Signing Basic in the company's name, with OV as the
    fallback? *Recommended: yes.*
 2. **Registry for images:** GHCR (public images)? *Recommended: yes.*
 3. **Default HTTP port** `8080`, localhost only unless the user opts into LAN
@@ -579,10 +571,6 @@ Each question has a recommended answer.
    *Recommended: yes.*
 5. **Installer home:** the Core repo, `install/windows/`, with assets on the
    Core release? *Recommended: yes.*
-6. **The uncommitted `windows-install` worktree on your PC** (kickoff 10 Dec):
-   keep it as input to CR-5b, or retire it? *Recommended: commit it to a
-   branch so a CR-5b session can read it, then merge what fits into this
-   design.*
 
 ## Sources (read 2026-12-14)
 
