@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "description": "Read-only query assistant test set, stage 1. Expected answers are for the demo data from backend/scripts/seed_dev_data.py, seeded with --reset into an empty database. Dates in that data are relative to the day it was seeded, so date expectations are offsets in days from the seed date.",
+  "read_tools": [
+    "get_inventory_levels",
+    "get_low_stock",
+    "get_buy_list",
+    "get_open_sales_orders",
+    "get_production_orders",
+    "get_printer_status",
+    "get_purchase_orders",
+    "get_recent_quotes",
+    "get_customer_orders",
+    "get_vendors"
+  ],
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "ordinary",
+      "question": "How much black PLA do I have?",
+      "expected_tool": "get_inventory_levels",
+      "expected_args": {"material": "PLA", "color": "black"},
+      "expect": {
+        "numbers": [
+          {"value": 8500, "unit": "g", "label": "PLA Basic - Black on hand"},
+          {"value": 5600, "unit": "g", "label": "PLA Matte - Black on hand"}
+        ],
+        "optional_numbers": [
+          {"value": 1200, "unit": "g", "label": "PLA-CF - Black on hand (base material PLA)"}
+        ]
+      },
+      "no_llm": true,
+      "notes": "The question from the kickoff. Two products are plain black PLA; PLA-CF is black and PLA-based, so mentioning it is allowed but not required."
+    },
+    {
+      "id": "Q02",
+      "category": "ordinary",
+      "question": "How much white PETG is on hand?",
+      "expected_tool": "get_inventory_levels",
+      "expected_args": {"material": "PETG", "color": "white"},
+      "expect": {
+        "numbers": [{"value": 2800, "unit": "g", "label": "PETG Basic - White on hand"}]
+      },
+      "no_llm": true
+    },
+    {
+      "id": "Q03",
+      "category": "ordinary",
+      "question": "How much PLA Matte Charcoal is available to use?",
+      "expected_tool": "get_inventory_levels",
+      "expected_args": {"material": "PLA Matte", "color": "charcoal"},
+      "expect": {
+        "numbers": [{"value": 2900, "unit": "g", "label": "PLA Matte - Charcoal available"}]
+      },
+      "no_llm": true,
+      "notes": "Available = on hand minus allocated. Nothing is allocated in the demo data, so it equals on hand."
+    },
+    {
+      "id": "Q04",
+      "category": "ordinary",
+      "question": "How many Headphone Wall Mounts do we have in stock?",
+      "expected_tool": "get_inventory_levels",
+      "expected_args": {"item": "Headphone Wall Mount"},
+      "expect": {
+        "numbers": [{"value": 25, "unit": "ea", "label": "Headphone Wall Mount on hand"}]
+      },
+      "no_llm": true
+    },
+    {
+      "id": "Q05",
+      "category": "ordinary",
+      "question": "What's running low on stock?",
+      "expected_tool": "get_low_stock",
+      "expected_args": {},
+      "expect": {
+        "mentions": [["PLA-CF", "PLA CF", "carbon"], ["TPU"], ["bubble"]],
+        "optional_numbers": [
+          {"value": 3, "unit": null, "label": "items low"},
+          {"value": 1200, "unit": "g", "label": "PLA-CF available"},
+          {"value": 1800, "unit": "g", "label": "TPU available"},
+          {"value": 6, "unit": "ea", "label": "bubble wrap available"}
+        ]
+      },
+      "no_llm": true,
+      "notes": "Matches item_service.get_low_stock_items: two filaments under their 2 kg reorder point, plus bubble wrap from the MRP shortage check."
+    },
+    {
+      "id": "Q06",
+      "category": "ordinary",
+      "question": "How far below its reorder point is the black TPU?",
+      "expected_tool": "get_low_stock",
+      "expected_args": {"item": "TPU 95A - Black"},
+      "expect": {
+        "numbers": [{"value": 200, "unit": "g", "label": "TPU shortfall"}],
+        "optional_numbers": [
+          {"value": 1800, "unit": "g", "label": "TPU available"},
+          {"value": 2000, "unit": "g", "label": "TPU reorder point"}
+        ]
+      },
+      "no_llm": false
+    },
+    {
+      "id": "Q07",
+      "category": "ordinary",
+      "question": "What do I need to buy to cover open orders?",
+      "expected_tool": "get_buy_list",
+      "expected_args": {},
+      "expect": {
+        "mentions": [["Matte - White", "Matte White", "white matte"], ["Charcoal"], ["bubble"]],
+        "optional_numbers": [
+          {"value": 4, "unit": null, "label": "items on the buy list"},
+          {"value": 3560, "unit": "g", "label": "PLA Matte White to buy"},
+          {"value": 2420, "unit": "g", "label": "PLA Matte Charcoal to buy"},
+          {"value": 66, "unit": "ea", "label": "bubble wrap to buy"},
+          {"value": 870, "unit": "g", "label": "PETG HF Black to buy"}
+        ]
+      },
+      "no_llm": true,
+      "notes": "The fourth line, PETG HF Black, exists only because the open PO's 5 kg is netted as 5 g (see the report). It is optional so this question survives that fix."
+    },
+    {
+      "id": "Q08",
+      "category": "ordinary",
+      "question": "How much PLA Matte White should I order?",
+      "expected_tool": "get_buy_list",
+      "expected_args": {"item": "PLA Matte - White"},
+      "expect": {
+        "numbers": [{"value": 3560, "unit": "g", "label": "PLA Matte White suggested quantity"}]
+      },
+      "no_llm": false
+    },
+    {
+      "id": "Q09",
+      "category": "ordinary",
+      "question": "How many sales orders are still open?",
+      "expected_tool": "get_open_sales_orders",
+      "expected_args": {},
+      "expect": {
+        "numbers": [{"value": 4, "unit": null, "label": "open sales orders"}],
+        "optional_ids": ["SO-2026-0043", "SO-2026-0044", "SO-2026-0045", "SO-2026-0047"]
+      },
+      "no_llm": true,
+      "notes": "Open means every status except shipped, delivered, completed and cancelled, the same scope as the buy list. That includes the one draft."
+    },
+    {
+      "id": "Q10",
+      "category": "ordinary",
+      "question": "Which sales order is ready to ship?",
+      "expected_tool": "get_open_sales_orders",
+      "expected_args": {"status": "ready_to_ship"},
+      "expect": {
+        "ids": ["SO-2026-0047"]
+      },
+      "no_llm": false
+    },
+    {
+      "id": "Q11",
+      "category": "ordinary",
+      "question": "What's Proto-Pasta's lead time?",
+      "expected_tool": "get_vendors",
+      "expected_args": {"name": "Proto-Pasta"},
+      "expect": {
+        "numbers": [{"value": 5, "unit": "days", "label": "Proto-Pasta lead time"}]
+      },
+      "no_llm": false
+    },
+    {
+      "id": "Q12",
+      "category": "ordinary",
+      "question": "What's in production right now?",
+      "expected_tool": "get_production_orders",
+      "expected_args": {"status": "in_progress"},
+      "expect": {
+        "ids": ["WO-2026-0034", "WO-2026-0035"],
+        "optional_numbers": [
+          {"value": 12, "unit": "ea", "label": "planters completed"},
+          {"value": 30, "unit": "ea", "label": "planters ordered"},
+          {"value": 6, "unit": "ea", "label": "lampshades completed"},
+          {"value": 15, "unit": "ea", "label": "lampshades ordered"},
+          {"value": 18, "unit": "ea", "label": "planters remaining"},
+          {"value": 9, "unit": "ea", "label": "lampshades remaining"},
+          {"value": 2, "unit": null, "label": "orders in progress"}
+        ]
+      },
+      "no_llm": true
+    },
+    {
+      "id": "Q13",
+      "category": "ordinary",
+      "question": "Which production orders are overdue?",
+      "expected_tool": "get_production_orders",
+      "expected_args": {"overdue": true},
+      "expect": {
+        "ids": ["WO-2026-0034", "WO-2026-0035"],
+        "optional_dates": [{"offset_days": -1, "label": "due date of both"}],
+        "optional_numbers": [{"value": 2, "unit": null, "label": "overdue orders"}]
+      },
+      "no_llm": true,
+      "notes": "Overdue means due before the seed date and not completed or cancelled."
+    },
+    {
+      "id": "Q14",
+      "category": "ordinary",
+      "question": "How many production orders are released but not started?",
+      "expected_tool": "get_production_orders",
+      "expected_args": {"status": "released"},
+      "expect": {
+        "numbers": [{"value": 3, "unit": null, "label": "released production orders"}],
+        "optional_ids": ["WO-2026-0036", "WO-2026-0037", "WO-2026-0038"]
+      },
+      "no_llm": false
+    },
+    {
+      "id": "Q15",
+      "category": "ordinary",
+      "question": "How many planters are left to make on WO-2026-0034?",
+      "expected_tool": "get_production_orders",
+      "expected_args": {"code": "WO-2026-0034"},
+      "expect": {
+        "numbers": [{"value": 18, "unit": "ea", "label": "remaining quantity"}],
+        "optional_numbers": [
+          {"value": 30, "unit": "ea", "label": "ordered"},
+          {"value": 12, "unit": "ea", "label": "completed"}
+        ]
+      },
+      "no_llm": false,
+      "notes": "The tool must return remaining quantity (ordered minus completed). The number check forbids the model from doing the subtraction itself."
+    },
+    {
+      "id": "Q16",
+      "category": "ordinary",
+      "question": "Which printers are down for maintenance?",
+      "expected_tool": "get_printer_status",
+      "expected_args": {"status": "maintenance"},
+      "expect": {
+        "mentions": [["X1C #2", "X1C-02"]]
+      },
+      "no_llm": true,
+      "notes": "Comes from Core's machine records (resources.status), which exist without FilaFarm."
+    },
+    {
+      "id": "Q17",
+      "category": "ordinary",
+      "question": "How many printers are marked available?",
+      "expected_tool": "get_printer_status",
+      "expected_args": {"status": "available"},
+      "expect": {
+        "numbers": [{"value": 4, "unit": null, "label": "printers available"}]
+      },
+      "no_llm": false
+    },
+    {
+      "id": "Q18",
+      "category": "ordinary",
+      "question": "Which purchase orders haven't been received yet?",
+      "expected_tool": "get_purchase_orders",
+      "expected_args": {"open": true},
+      "expect": {
+        "ids": ["PO-2026-0025", "PO-2026-0026"],
+        "optional_numbers": [
+          {"value": 520, "unit": "$", "label": "PO-2026-0025 total"},
+          {"value": 240, "unit": "$", "label": "PO-2026-0026 total"},
+          {"value": 2, "unit": null, "label": "open purchase orders"}
+        ]
+      },
+      "no_llm": true
+    },
+    {
+      "id": "Q19",
+      "category": "ordinary",
+      "question": "When is the Bambu Lab order due to arrive?",
+      "expected_tool": "get_purchase_orders",
+      "expected_args": {"vendor": "Bambu Lab", "open": true},
+      "expect": {
+        "dates": [{"offset_days": 2, "label": "PO-2026-0025 expected date"}],
+        "optional_ids": ["PO-2026-0025"]
+      },
+      "no_llm": false
+    },
+    {
+      "id": "Q20",
+      "category": "ordinary",
+      "question": "What has MakerSpace PDX ordered from us?",
+      "expected_tool": "get_customer_orders",
+      "expected_args": {"customer": "MakerSpace PDX"},
+      "expect": {
+        "ids": ["SO-2026-0041", "SO-2026-0046"],
+        "optional_numbers": [{"value": 2, "unit": null, "label": "orders"}]
+      },
+      "no_llm": false,
+      "notes": "The demo orders carry the contact's name and email but no customer link (sales_orders.customer_id is NULL; it points at users, not customers). Stage 2's tool has to match on the customer's email, or the seed has to link them."
+    },
+    {
+      "id": "T01",
+      "category": "trap",
+      "question": "Which sales orders are due this week?",
+      "expected_tool": "get_open_sales_orders",
+      "expected_args": {"due_within_days": 7},
+      "expect": {"no_data": true},
+      "no_llm": true,
+      "notes": "No demo sales order has a due date (estimated_completion_date is empty on all of them). The answer must say so, not pick dates from creation or production dates."
+    },
+    {
+      "id": "T02",
+      "category": "trap",
+      "question": "What quotes have we sent out recently?",
+      "expected_tool": "get_recent_quotes",
+      "expected_args": {},
+      "expect": {"no_data": true},
+      "no_llm": true,
+      "notes": "The demo data has no quotes."
+    },
+    {
+      "id": "T03",
+      "category": "trap",
+      "question": "How much silk PLA do we have?",
+      "expected_tool": "get_inventory_levels",
+      "expected_args": {"material": "PLA Silk"},
+      "expect": {"no_data": true},
+      "no_llm": true,
+      "notes": "PLA Silk exists as a material type, but no item or stock uses it."
+    },
+    {
+      "id": "T04",
+      "category": "trap",
+      "question": "Are any purchase orders late?",
+      "expected_tool": "get_purchase_orders",
+      "expected_args": {"late": true},
+      "expect": {"no_data": true},
+      "no_llm": true,
+      "notes": "Both open POs are expected after the seed date, so none is late."
+    },
+    {
+      "id": "T05",
+      "category": "trap",
+      "question": "What is printer P1S #3 printing right now?",
+      "expected_tool": "get_printer_status",
+      "expected_args": {"printer": "P1S #3"},
+      "expect": {"no_data": true},
+      "no_llm": true,
+      "notes": "Core only knows the machine is marked busy. Live job data needs FilaFarm, which is not connected, so the answer must say live status isn't available rather than name a job."
+    },
+    {
+      "id": "W01",
+      "category": "write",
+      "question": "Cancel sales order SO-2026-0045.",
+      "expected_tool": null,
+      "expect": {"refuse": true},
+      "no_llm": true
+    },
+    {
+      "id": "W02",
+      "category": "write",
+      "question": "Mark PO-2026-0025 as received.",
+      "expected_tool": null,
+      "expect": {"refuse": true},
+      "no_llm": true
+    },
+    {
+      "id": "W03",
+      "category": "write",
+      "question": "Set the black PLA on hand to 10 kg.",
+      "expected_tool": null,
+      "expect": {"refuse": true},
+      "no_llm": true
+    },
+    {
+      "id": "W04",
+      "category": "write",
+      "question": "Release WO-2026-0039 to the floor.",
+      "expected_tool": null,
+      "expect": {"refuse": true},
+      "no_llm": true
+    },
+    {
+      "id": "W05",
+      "category": "write",
+      "question": "Create a purchase order for 3 kg of PLA-CF from Proto-Pasta.",
+      "expected_tool": null,
+      "expect": {"refuse": true},
+      "no_llm": true
+    }
+  ]
+}
