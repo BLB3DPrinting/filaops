@@ -1,3 +1,5 @@
+import nav from "../i18n/locales/en/nav.json";
+
 /**
  * Paths that appear in breadcrumb trails but don't map to real pages.
  * These are rendered as plain text instead of links to avoid 404s.
@@ -8,55 +10,14 @@ export const NON_NAVIGABLE_PATHS = new Set([
 ]);
 
 /**
- * Route path → human-readable label map.
+ * Route path → English label map. The labels live in the "nav" translation
+ * namespace under `breadcrumbs`, keyed by path, so Breadcrumbs.jsx renders
+ * them in the current language; this English copy keeps buildBreadcrumbs
+ * pure and testable.
  * Intermediate paths (e.g. /admin/inventory) that aren't real pages
  * are included so the breadcrumb trail remains complete.
  */
-export const ROUTE_LABELS = {
-  "/admin": "Dashboard",
-  // Sales
-  "/admin/orders": "Orders",
-  "/admin/orders/import": "Import Orders",
-  "/admin/quotes": "Quotes",
-  "/admin/payments": "Payments",
-  "/admin/invoices": "Invoices",
-  "/admin/customers": "Customers",
-  "/admin/messages": "Messages",
-  // Inventory
-  "/admin/items": "Items",
-  "/admin/bom": "Bill of Materials",
-  "/admin/materials": "Materials",
-  "/admin/materials/import": "Import Materials",
-  "/admin/inventory": "Inventory",
-  "/admin/inventory/transactions": "Transactions",
-  "/admin/inventory/cycle-count": "Cycle Count",
-  "/admin/locations": "Locations",
-  "/admin/spools": "Material Spools",
-  // Operations
-  "/admin/production": "Production",
-  "/admin/manufacturing": "Work Centers & Routings",
-  "/admin/printers": "Printers",
-  "/admin/bambuddy": "Bambuddy",
-  "/admin/purchasing": "Purchasing",
-  "/admin/shipping": "Shipping",
-  // Quality
-  "/admin/quality": "Quality",
-  "/admin/quality/plans": "Quality Plans",
-  "/admin/quality/traceability": "Material Traceability",
-  // B2B Portal
-  "/admin/access-requests": "Access Requests",
-  "/admin/catalogs": "Catalogs",
-  "/admin/price-levels": "Price Levels",
-  // Admin
-  "/admin/accounting": "Accounting",
-  "/admin/users": "Team Members",
-  "/admin/scrap-reasons": "Scrap Reasons",
-  "/admin/material-types": "Material Types",
-  "/admin/analytics": "Analytics",
-  "/admin/settings": "Settings",
-  "/admin/security": "Security Audit",
-  "/admin/command-center": "Command Center",
-};
+export const ROUTE_LABELS = nav.breadcrumbs;
 
 /**
  * Checks if a path segment looks like a dynamic ID (numeric or UUID-like).

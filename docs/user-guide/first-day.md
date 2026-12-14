@@ -4,7 +4,7 @@
 
 ## What You'll Do
 
-- Create the initial admin account in the eight-step setup wizard
+- Create the initial admin account in the nine-step setup wizard
 - Load Bambu Lab-compatible example materials (optional but recommended)
 - Import any existing products, customers, orders, and inventory from CSV
 - Register your first printer
@@ -17,11 +17,19 @@
 
 When you visit FilaOps for the first time on a brand-new installation, the browser redirects automatically to `/onboarding`. The wizard runs exactly once — it is hidden from existing installations.
 
-A progress bar at the top of the page shows **Step N of 8** and the percentage complete. You can always click **Back** to return to the previous step.
+A progress bar at the top of the page shows **Step N of 9** and the percentage complete. You can always click **Back** to return to the previous step.
 
-![Setup wizard Step 1 — Create Admin Account](../assets/screenshots/getting-started/01-wizard-step1-account.png)
+![Setup wizard — Create Admin Account](../assets/screenshots/getting-started/01-wizard-step1-account.png)
 
-### Step 1 — Create Admin Account
+### Step 1 — Select Your Language
+
+Pick the language FilaOps shows for your team and click **Continue**. Only
+English ships today, so the list has one entry; the step is there so new
+languages appear in the right place when they are added. Your choice is saved
+as the company locale with Step 2 and can be changed later in
+**Admin > Settings > Regional Settings > Language**.
+
+### Step 2 — Create Admin Account
 
 Fill in every field and click **Create Account & Continue**.
 
@@ -49,7 +57,7 @@ Fill in every field and click **Create Account & Continue**.
 
 ---
 
-### Step 2 — Load Example Data
+### Step 3 — Load Example Data
 
 FilaOps offers to seed your database with a ready-to-use set of Bambu Lab-compatible materials. The checkbox defaults to checked (recommended).
 
@@ -67,7 +75,7 @@ Uncheck the box and click **Skip This Step** to start with a completely empty da
 
 ---
 
-### Step 3 — Import Products
+### Step 4 — Import Products
 
 Upload a CSV of your product catalog, or leave the file picker empty and click **Skip This Step**.
 
@@ -77,7 +85,7 @@ You can run this import again any time from **Inventory > Items**.
 
 ---
 
-### Step 4 — Import Customers
+### Step 5 — Import Customers
 
 Upload a CSV of your customer list, or skip.
 
@@ -87,7 +95,7 @@ After the wizard, the same import is available from **Sales > Customers**.
 
 ---
 
-### Step 5 — Import Orders
+### Step 6 — Import Orders
 
 Choose your **Order Source** from the dropdown first, then upload a CSV:
 
@@ -108,7 +116,7 @@ Choose your **Order Source** from the dropdown first, then upload a CSV:
 
 ---
 
-### Step 6 — Import Inventory (Optional)
+### Step 7 — Import Inventory (Optional)
 
 Upload a CSV of opening stock levels, keyed to your storage locations, or skip.
 
@@ -119,7 +127,7 @@ Upload a CSV of opening stock levels, keyed to your storage locations, or skip.
 
 ---
 
-### Step 7 — Connect Your First Printer (Optional)
+### Step 8 — Connect Your First Printer (Optional)
 
 Register a printer now so FilaOps can track print jobs and material consumption from day one.
 
@@ -138,11 +146,11 @@ Click **Add Printer** to register, or **Skip** to set up your fleet later.
 
 ---
 
-### Step 8 — Setup Complete
+### Step 9 — Setup Complete
 
 Click **Go to Dashboard** to enter FilaOps. The wizard will not appear again.
 
-![Wizard Step 8 — Setup complete](../assets/screenshots/getting-started/02-wizard-step8-complete.png)
+![Wizard — Setup complete](../assets/screenshots/getting-started/02-wizard-step8-complete.png)
 
 ---
 
@@ -225,6 +233,7 @@ Click **Upload Logo** (or **Change Logo** if one already exists) to upload a PNG
 |-------|---------------|
 | **Currency** | Full currency list — more options than the wizard |
 | **Number & Date Format** | Locale (BCP-47) — controls decimal/thousands separators and date formats |
+| **Language** | The language FilaOps shows for everyone in the company. Only English ships today. It is stored as part of the locale above, so choosing a language keeps your number and date format when it already matches that language. |
 
 Changes take effect across the whole application immediately after saving — no page reload needed.
 
@@ -332,8 +341,8 @@ graph LR
 | Task | Where to Find It |
 |------|-----------------|
 | Create admin account | Setup wizard — first run only (`/onboarding`) |
-| Load Bambu Lab example materials | Setup wizard Step 2 |
-| Import products / customers | Setup wizard Steps 3–4, or anytime via **Inventory > Items** / **Sales > Customers** |
+| Load Bambu Lab example materials | Setup wizard Step 3 |
+| Import products / customers | Setup wizard Steps 4–5, or anytime via **Inventory > Items** / **Sales > Customers** |
 | Import orders (any time) | **Admin > Import Orders** |
 | Import materials (any time) | **Purchasing > Import Materials** |
 | Company settings | **Admin > Settings** |

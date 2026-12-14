@@ -1,5 +1,10 @@
 import { Link, useLocation } from "react-router-dom";
-import { buildBreadcrumbs, NON_NAVIGABLE_PATHS } from "./breadcrumbs.utils";
+import { useTranslation } from "react-i18next";
+import {
+  buildBreadcrumbs,
+  NON_NAVIGABLE_PATHS,
+  ROUTE_LABELS,
+} from "./breadcrumbs.utils";
 
 const HomeIcon = () => (
   <svg
@@ -37,14 +42,21 @@ const ChevronIcon = () => (
 );
 
 export default function Breadcrumbs() {
+  const { t } = useTranslation("nav");
   const { pathname } = useLocation();
-  const crumbs = buildBreadcrumbs(pathname);
+  // Known routes take their label from the translations; record ids (#42)
+  // and unknown segments keep the label buildBreadcrumbs made.
+  const crumbs = buildBreadcrumbs(pathname).map((crumb) =>
+    ROUTE_LABELS[crumb.path]
+      ? { ...crumb, label: t(`breadcrumbs.${crumb.path}`) }
+      : crumb,
+  );
 
   // Don't render anything on the dashboard
   if (crumbs.length === 0) return null;
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-4">
+    <nav aria-label={t("breadcrumbsLabel")} className="mb-4">
       <ol className="flex items-center gap-1.5 text-sm">
         {crumbs.map((crumb, index) => (
           <li key={crumb.path} className="flex items-center gap-1.5">
@@ -66,7 +78,7 @@ export default function Breadcrumbs() {
                 to={crumb.path}
                 className="transition-colors hover:underline"
                 style={{ color: "var(--text-secondary)" }}
-                {...(index === 0 ? { "aria-label": "Dashboard" } : {})}
+                {...(index === 0 ? { "aria-label": t("breadcrumbs./admin") } : {})}
               >
                 {index === 0 ? <HomeIcon /> : crumb.label}
               </Link>

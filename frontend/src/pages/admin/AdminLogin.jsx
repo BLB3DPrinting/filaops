@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { API_URL, getApiConnectionHelp } from "../../config/api";
@@ -11,6 +12,7 @@ import logoFull from "../../assets/logo_full.png";
  */
 export default function AdminLogin() {
   const navigate = useNavigate();
+  const { t } = useTranslation("auth");
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -73,7 +75,7 @@ export default function AdminLogin() {
 
       if (!res.ok) {
         const errData = await res.json();
-        throw new Error(errData.detail || "Login failed");
+        throw new Error(errData.detail || t("login.loginFailed"));
       }
 
       const data = await res.json();
@@ -94,14 +96,14 @@ export default function AdminLogin() {
         });
 
         if (!meRes.ok) {
-          throw new Error("Failed to verify user");
+          throw new Error(t("login.verifyFailed"));
         }
         userData = await meRes.json();
       }
 
       if (!["admin", "operator"].includes(userData.account_type)) {
         throw new Error(
-          "Access denied. Please use an admin or operator account."
+          t("login.accessDenied")
         );
       }
 
@@ -120,7 +122,7 @@ export default function AdminLogin() {
   if (checkingSetup) {
     return (
       <div className="min-h-screen flex items-center justify-center grid-pattern" style={{ backgroundColor: 'var(--bg-primary)' }}>
-        <div style={{ color: 'var(--text-primary)' }}>Loading...</div>
+        <div style={{ color: 'var(--text-primary)' }}>{t("login.loading")}</div>
       </div>
     );
   }
@@ -141,7 +143,7 @@ export default function AdminLogin() {
                 <div className="logo-container" hidden={!companyLogoLoaded}>
                   <img
                     src={`${API_URL}/api/v1/settings/company/logo`}
-                    alt="Company Logo"
+                    alt={t("login.companyLogoAlt")}
                     className="h-16 w-auto logo-breathe"
                     onLoad={() => setCompanyLogoLoaded(true)}
                     onError={() => setCompanyLogoFailed(true)}
@@ -151,14 +153,14 @@ export default function AdminLogin() {
               {/* FilaOps Logo */}
               <img
                 src={logoFull}
-                alt="FilaOps"
+                alt={t("shared.brand")}
                 className="w-full max-w-xs mx-auto"
                 style={{ filter: 'drop-shadow(0 0 25px rgba(2, 109, 248, 0.4))' }}
               />
             </div>
           </Link>
-          <h1 className="text-2xl mt-6 font-display" style={{ color: 'var(--text-primary)' }}>Staff Login</h1>
-          <p className="mt-2" style={{ color: 'var(--text-secondary)' }}>Sign in to access FilaOps ERP</p>
+          <h1 className="text-2xl mt-6 font-display" style={{ color: 'var(--text-primary)' }}>{t("login.staffLogin")}</h1>
+          <p className="mt-2" style={{ color: 'var(--text-secondary)' }}>{t("login.subtitle")}</p>
         </div>
 
         {/* API Connection Error */}
@@ -181,7 +183,7 @@ export default function AdminLogin() {
               </svg>
               <div>
                 <h3 className="font-medium" style={{ color: 'var(--status-amber)' }}>
-                  Connection Issue
+                  {t("login.connectionIssue")}
                 </h3>
                 <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>{apiError}</p>
               </div>
@@ -204,7 +206,7 @@ export default function AdminLogin() {
                 className="block text-sm font-medium mb-2"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Email Address
+                {t("shared.emailAddress")}
               </label>
               <input
                 id="email"
@@ -222,7 +224,7 @@ export default function AdminLogin() {
                   color: 'var(--text-primary)',
                   '--tw-ring-color': 'var(--primary)'
                 }}
-                placeholder="admin@example.com"
+                placeholder={t("shared.emailPlaceholder")}
               />
             </div>
 
@@ -232,7 +234,7 @@ export default function AdminLogin() {
                 className="block text-sm font-medium mb-2"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Password
+                {t("login.passwordLabel")}
               </label>
               <input
                 id="password"
@@ -250,7 +252,7 @@ export default function AdminLogin() {
                   color: 'var(--text-primary)',
                   '--tw-ring-color': 'var(--primary)'
                 }}
-                placeholder="Enter your password"
+                placeholder={t("login.passwordPlaceholder")}
               />
             </div>
 
@@ -285,10 +287,10 @@ export default function AdminLogin() {
                       d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                     ></path>
                   </svg>
-                  Signing in...
+                  {t("login.signingIn")}
                 </span>
               ) : (
-                "Sign In"
+                t("login.signIn")
               )}
             </button>
 
@@ -298,7 +300,7 @@ export default function AdminLogin() {
                 className="text-sm transition-colors"
                 style={{ color: 'var(--primary)' }}
               >
-                Forgot your password?
+                {t("login.forgotPassword")}
               </Link>
             </div>
           </form>
