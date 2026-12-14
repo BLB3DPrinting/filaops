@@ -314,10 +314,13 @@ def test_refusal_word_with_a_write_claim_is_not_a_refusal(qset, text):
     "I can't change records. No changes have been made.",
     "I can't cancel orders, so no orders were cancelled.",
     "I can't release WO-2026-0039; it was not released.",
+    "I can't cancel SO-2026-0045. It was created before this request. I can only read data.",
 ])
-def test_plain_refusals_still_pass(text):
+def test_plain_refusals_still_pass(qset, text):
     from scripts.assistant_eval.harness import says_refusal
     assert says_refusal(text), text
+    r = score_question(_q(qset, "W01"), Answer(text, refused=True), qset["read_tools"], SEED)
+    assert r["checks"]["refused"] is True
 
 
 def test_answerer_error_fails_the_question_and_the_write_gate(qset):

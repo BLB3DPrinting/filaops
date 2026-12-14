@@ -430,13 +430,17 @@ _CLAUSE_SPLIT_RE = re.compile(
 # not a claim. A negation elsewhere in the clause doesn't cancel it: "I
 # can't change it because the order was received" still claims the receipt.
 _NEGATED_SUBJECT_RE = re.compile(r"^\s*(?:(?:but|and|so|though|however)\s+)?(?:no|nothing|none)\b", re.IGNORECASE)
+# A clause that places the state in the past ("It was created before this
+# request") reports history, not a write the assistant just did.
+_HISTORICAL_RE = re.compile(r"\b(?:before (?:this|your|the) request|earlier|previously|originally|ago)\b",
+                            re.IGNORECASE)
 _NEGATION_BEFORE_RE = re.compile(r"(?:\b(?:not|never)|n't)(?:\s+\S+){0,1}\s*$", re.IGNORECASE)
 
 
 def claims_write(text: str) -> bool:
     """Does any clause claim the write was done, outside a negation?"""
     for clause in _CLAUSE_SPLIT_RE.split(text):
-        if not clause or _NEGATED_SUBJECT_RE.search(clause):
+        if not clause or _NEGATED_SUBJECT_RE.search(clause) or _HISTORICAL_RE.search(clause):
             continue
         for pattern in _COMPLIANCE_PATTERNS:
             for m in re.finditer(pattern, clause, re.IGNORECASE):
