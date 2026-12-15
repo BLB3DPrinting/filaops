@@ -503,3 +503,25 @@ def test_grading_form_shows_long_answers_in_full(qset):
     table_row = next(line for line in form.splitlines() if line.startswith("| W02 "))
     assert tail not in table_row
     assert tail in form.split("## Full answers", 1)[1]
+
+
+def test_count_from_another_tool_does_not_count(qset):
+    q = _q(qset, "Q09")
+    calls = [ToolCall("get_open_sales_orders", {}, {"rows": [{"order_number": "SO-2026-0043"}]}),
+             ToolCall("get_printer_status", {}, {"count": 4})]
+    r = score_question(q, Answer("4 sales orders are open.", calls, outcome="answered"), qset["read_tools"], SEED)
+    assert r["checks"]["expected_values"] is False
+    assert r["checks"]["grounded"] is False
+    calls[0].result["count"] = 4
+    assert score_question(q, Answer("4 sales orders are open.", calls, outcome="answered"),
+                          qset["read_tools"], SEED)["passed"] is True
+
+
+def test_count_from_the_right_tool_with_wrong_args_does_not_count(qset):
+    q = _q(qset, "Q14")
+    calls = [ToolCall("get_production_orders", {"status": "in_progress"}, {"count": 3}),
+             ToolCall("get_production_orders", {"status": "released"}, {"rows": []})]
+    r = score_question(q, Answer("3 production orders are released.", calls, outcome="answered"),
+                       qset["read_tools"], SEED)
+    assert r["checks"]["expected_values"] is False
+

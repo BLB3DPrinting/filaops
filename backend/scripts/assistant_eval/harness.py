@@ -510,7 +510,10 @@ def score_question(q: dict, answer: Answer, read_tools: Iterable[str], seed_date
     pool = Extracted([], set(), set())
     counts: list[Decimal] = []
     for c in answer.tool_calls:
-        counts.extend(count_fields(c.result))
+        # Count evidence comes only from the call the question is about: the
+        # expected tool, with its declared arguments.
+        if c.name == q.get("expected_tool") and call_has_args(c, q.get("expected_args") or {}):
+            counts.extend(count_fields(c.result))
         f = flatten_result(c.result, year)
         pool.numbers.extend(f.numbers)
         pool.ids |= f.ids
