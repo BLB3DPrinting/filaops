@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.models.inventory import Inventory
 from app.models.product import Product
 from app.models.product_unit import ProductUnit
+from app.models.uom import UnitOfMeasure
 from app.services import data_import_service, item_service, product_service
 from app.services import item_unit_service as units
 from app.services.item_import_service import import_items_from_csv
@@ -129,3 +130,174 @@ class TestDuplicate:
 
         rows = db.query(ProductUnit).filter(ProductUnit.product_id == result["id"]).all()
         assert [(row.unit_code, D(str(row.stock_units_per_unit))) for row in rows] == [("BOX", D("12"))]
+
+
+class TestPurchaseUnitWithNoSize:
+    """A purchase unit nothing gives a size for is refused by every writer.
+
+    It used to clear purchase_factor, and cost readers then took a price per
+    BOX as a price per EA: off by the pack size.
+    """
+
+    @pytest.fixture
+    def screw(self, make_product):
+        return make_product(sku=_sku("SIZE-SCREW"), item_type="supply", unit="EA", purchase_uom="EA",
+                            purchase_factor=D("1"))
+
+    def test_item_update_refuses_and_changes_nothing(self, db, screw):
+        with pytest.raises(HTTPException) as exc_info:
+            item_service.update_item(db, screw.id, data={"purchase_uom": "BOX", "name": "Renamed"})
+        assert exc_info.value.status_code == 400
+        assert "Set how many EA are in one BOX" in exc_info.value.detail
+        # Refused before anything was set on the item.
+        assert screw.purchase_uom == "EA"
+        assert screw.name != "Renamed"
+        assert D(str(screw.purchase_factor)) == D("1")
+
+    def test_item_update_with_a_size_of_its_own_goes_through(self, db, screw):
+        units.set_item_unit(db, screw, "BOX", stock_units_per_unit=D("12"))
+        db.flush()
+        item_service.update_item(db, screw.id, data={"purchase_uom": "BOX"})
+        db.refresh(screw)
+        assert screw.purchase_uom == "BOX"
+        assert D(str(screw.purchase_factor)) == D("12")
+
+    def test_item_create_refuses_a_pack_with_no_size(self, db):
+        sku = _sku("SIZE-NEW")
+        with pytest.raises(HTTPException) as exc_info:
+            item_service.create_item(db, data={"sku": sku, "name": "Bolt", "item_type": "supply",
+                                               "unit": "EA", "purchase_uom": "BOX"})
+        assert "one BOX" in exc_info.value.detail
+        assert db.query(Product).filter(Product.sku == sku).first() is None
+
+    def test_item_create_with_its_size_goes_through(self, db):
+        sku = _sku("SIZE-NEW2")
+        item = item_service.create_item(db, data={
+            "sku": sku, "name": "Bolt", "item_type": "supply", "unit": "EA", "purchase_uom": "BOX",
+            "units": [{"unit_code": "BOX", "stock_units_per_unit": D("50")}],
+        })
+        assert D(str(item.purchase_factor)) == D("50")
+
+    def test_a_stock_unit_change_takes_the_purchase_unit_along(self, db, screw):
+        item_service.update_item(db, screw.id, data={"unit": "M"})
+        db.refresh(screw)
+        assert (screw.unit, screw.purchase_uom) == ("M", "M")
+        assert D(str(screw.purchase_factor)) == D("1")
+
+    def test_product_update_takes_the_purchase_unit_along(self, db, screw):
+        product_service.update_product(db, screw.id, data={"unit": "M"})
+        db.refresh(screw)
+        assert (screw.unit, screw.purchase_uom) == ("M", "M")
+
+    def test_product_create_refuses_a_pack_with_no_size(self, db):
+        with pytest.raises(HTTPException):
+            product_service.create_product(db, data={"sku": _sku("SIZE-P"), "name": "Nut", "unit": "EA",
+                                                     "purchase_uom": "BOX"})
+
+    def test_item_csv_import_skips_a_pack_with_no_size(self, db):
+        sku = _sku("SIZE-CSV")
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Unit,Purchase UOM\n{sku},Washer,EA,BOX\n".encode(), update_existing=True
+        )
+        assert result["created"] == 0
+        assert "one BOX" in result["errors"][0]["error"]
+        assert db.query(Product).filter(Product.sku == sku).first() is None
+
+    def test_item_csv_import_with_no_purchase_unit_buys_in_the_stock_unit(self, db):
+        sku = _sku("SIZE-CSV2")
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Unit\n{sku},Cord,M\n".encode(), update_existing=True
+        )
+        assert result["created"] == 1, result["errors"]
+        item = db.query(Product).filter(Product.sku == sku).one()
+        assert item.purchase_uom in ("M", "FT")
+        assert item.purchase_factor is not None
+
+    def test_item_csv_import_update_refuses_and_changes_nothing(self, db, screw):
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Purchase UOM\n{screw.sku},Renamed,BOX\n".encode(), update_existing=True
+        )
+        assert result["skipped"] == 1
+        db.refresh(screw)
+        assert screw.purchase_uom == "EA"
+        assert screw.name != "Renamed"
+
+
+class TestImportsSettleUnitsAsTheRowLeavesTheItem:
+    """Both imports read the row's item type and purchase unit before the units."""
+
+    @pytest.fixture
+    def cord(self, make_product):
+        return make_product(sku=_sku("ROW-CORD"), item_type="supply", unit="EA", purchase_uom="EA",
+                            purchase_factor=D("1"))
+
+    def test_product_import_buys_a_new_material_in_g_by_the_kg(self, db, cord):
+        result = data_import_service.import_products(
+            db, TestProductCsvImport.HEADER + f"{cord.sku},Cord,material,buy,G\n")
+        assert result["updated"] == 1, result["errors"]
+        db.refresh(cord)
+        assert (cord.item_type, cord.unit, cord.purchase_uom) == ("material", "G", "KG")
+        assert D(str(cord.purchase_factor)) == D("1000")
+
+    def test_product_import_keeps_the_stored_type_for_a_blank_cell(self, db, cord):
+        result = data_import_service.import_products(
+            db, TestProductCsvImport.HEADER + f"{cord.sku},Cord,,buy,M\n")
+        assert result["updated"] == 1, result["errors"]
+        db.refresh(cord)
+        assert (cord.item_type, cord.unit, cord.purchase_uom) == ("supply", "M", "M")
+
+    def test_item_import_buys_a_new_material_in_g_by_the_kg(self, db, cord):
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Type,Unit\n{cord.sku},Cord,material,G\n".encode(), update_existing=True
+        )
+        assert result["updated"] == 1, result["errors"]
+        db.refresh(cord)
+        assert (cord.item_type, cord.unit, cord.purchase_uom) == ("material", "G", "KG")
+        assert D(str(cord.purchase_factor)) == D("1000")
+
+    def test_item_import_checks_a_purchase_unit_sent_unchanged(self, db, cord):
+        # EA sent as the purchase unit stays EA: M stocked, EA bought, and no
+        # size for an EA in M, so the row is refused rather than turned into M/M.
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Unit,Purchase UOM\n{cord.sku},Renamed,M,EA\n".encode(),
+            update_existing=True,
+        )
+        assert result["skipped"] == 1
+        assert "one EA" in result["errors"][0]["error"]
+        db.refresh(cord)
+        assert (cord.unit, cord.purchase_uom, cord.name) == ("EA", "EA", cord.name)
+        assert cord.name != "Renamed"
+
+
+class TestASizeTooSmallToRecord:
+    def test_it_is_refused_before_anything_is_set(self, db, make_product, monkeypatch):
+        item = make_product(sku=_sku("TINY"), item_type="supply", unit="G", purchase_uom="G",
+                            purchase_factor=D("1"))
+        monkeypatch.setattr(units, "stock_units_per", lambda *args, **kwargs: D("1E-9"))
+        with pytest.raises(units.ItemUnitError, match="too small to record"):
+            units.require_purchase_size(db, item, unit="KG", purchase_uom="G")
+        assert (item.unit, item.purchase_uom) == ("G", "G")
+
+
+class TestAGuessedPurchaseUnitTheInstallDoesNotKnow:
+    def test_it_gives_way_to_the_stock_unit(self, db):
+        db.query(UnitOfMeasure).filter(UnitOfMeasure.code == "EA").update({"active": False})
+        db.flush()
+        sku = _sku("GUESS")
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Type,Unit\n{sku},Rope,supply,M\n".encode(), update_existing=True
+        )
+        assert result["created"] == 1, result["errors"]
+        item = db.query(Product).filter(Product.sku == sku).one()
+        assert (item.unit, item.purchase_uom) == ("M", "M")
+
+    def test_one_sent_in_the_file_is_still_refused(self, db):
+        db.query(UnitOfMeasure).filter(UnitOfMeasure.code == "EA").update({"active": False})
+        db.flush()
+        sku = _sku("GUESS2")
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Type,Unit,Purchase UOM\n{sku},Rope,supply,M,EA\n".encode(),
+            update_existing=True,
+        )
+        assert result["created"] == 0
+        assert db.query(Product).filter(Product.sku == sku).first() is None

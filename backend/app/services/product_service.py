@@ -123,6 +123,7 @@ def create_product(db: Session, *, data: dict) -> Product:
         field="purchase unit",
     )
     data.pop("purchase_factor", None)
+    item_units.require_purchase_size(db, None, unit=data["unit"], purchase_uom=data["purchase_uom"])
 
     product = Product(**data)
     db.add(product)
@@ -160,6 +161,19 @@ def update_product(db: Session, product_id: int, *, data: dict) -> Product:
         else:
             data["unit"] = item_units.check_stock_unit_change(db, product, data["unit"])
     unit_changed = "unit" in data and data["unit"] != product.unit
+    if unit_changed and "purchase_uom" not in data:
+        followed = item_units.follow_stock_unit(db, product, data["unit"], data.get("item_type"))
+        if followed is not None and followed != product.purchase_uom:
+            data["purchase_uom"] = item_units.require_item_unit(db, followed, field="purchase unit")
+    if "purchase_uom" in data and data["purchase_uom"] != product.purchase_uom:
+        unit_changed = True
+    if unit_changed:
+        # Before anything is set, so a refusal leaves the product as it was.
+        item_units.require_purchase_size(
+            db, product,
+            unit=data.get("unit", product.unit),
+            purchase_uom=data.get("purchase_uom", product.purchase_uom),
+        )
 
     for field, value in data.items():
         setattr(product, field, value)

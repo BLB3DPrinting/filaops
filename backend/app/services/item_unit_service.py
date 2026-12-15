@@ -23,6 +23,7 @@ Errors are ``ItemUnitError``, a 400 whose detail is the sentence to show. The
 imports catch it, report the row and carry on.
 """
 from dataclasses import dataclass
+from types import SimpleNamespace
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Iterable, Optional
 
@@ -118,15 +119,18 @@ def stock_unit_lock(db: Session, product: Any) -> StockUnitLock:
     if product_id is None:
         return StockUnitLock(False, None)
 
-    on_hand, allocated = (
-        db.query(
-            func.coalesce(func.sum(Inventory.on_hand_quantity), 0),
-            func.coalesce(func.sum(Inventory.allocated_quantity), 0),
+    # Any one location with stock locks the unit. A sum across locations
+    # would read +5 in one and -5 in another as no stock at all.
+    stocked = (
+        db.query(Inventory.id)
+        .filter(
+            Inventory.product_id == product_id,
+            (func.coalesce(Inventory.on_hand_quantity, 0) != 0)
+            | (func.coalesce(Inventory.allocated_quantity, 0) != 0),
         )
-        .filter(Inventory.product_id == product_id)
-        .one()
+        .first()
     )
-    if Decimal(str(on_hand)) != 0 or Decimal(str(allocated)) != 0:
+    if stocked:
         return StockUnitLock(True, "it has stock on hand or allocated")
     if db.query(InventoryTransaction.id).filter(InventoryTransaction.product_id == product_id).first():
         return StockUnitLock(True, "it has inventory transactions")
@@ -168,13 +172,80 @@ def purchase_size(db: Session, product: Any) -> Optional[Decimal]:
         return None
 
 
+def _no_size_message(db: Session, product: Any, stock: Optional[str], purchase: Optional[str]) -> str:
+    stock_code = tidy_unit_code(db, stock) or stock
+    purchase_code = tidy_unit_code(db, purchase) or purchase
+    label = getattr(product, "sku", None) or "this item"
+    return (
+        f"Set how many {stock_code} are in one {purchase_code} for {label}. It would be bought by the "
+        f"{purchase_code} and stocked in {stock_code}, and the unit table cannot convert one to the other, "
+        f"so its cost would be read per {purchase_code} as if per {stock_code}. Add {purchase_code} to the "
+        f"item's own units with its size first (with a new item, send it in units), or choose a purchase "
+        f"unit the unit table converts to {stock_code}."
+    )
+
+
+def require_purchase_size(
+    db: Session,
+    product: Any,
+    *,
+    unit: Optional[str] = None,
+    purchase_uom: Optional[str] = None,
+) -> None:
+    """Refuse a stock and purchase unit pair that nothing gives a size for.
+
+    Call it before changing either unit, so a refused change leaves the item
+    untouched. ``unit`` and ``purchase_uom`` are the units about to be stored;
+    left out, the item's own are used. The item's own units count, so a BOX
+    recorded at 12 is a size. A new item has none yet: send its own units with
+    it and let ``sync_purchase_factor`` check after they are added.
+    """
+    stock = unit if unit is not None else getattr(product, "unit", None)
+    purchase = purchase_uom if purchase_uom is not None else getattr(product, "purchase_uom", None)
+    if not tidy_unit_code(db, purchase) or not tidy_unit_code(db, stock):
+        return
+    probe = SimpleNamespace(
+        id=getattr(product, "id", None),
+        sku=getattr(product, "sku", None),
+        unit=stock,
+        purchase_uom=purchase,
+    )
+    try:
+        size = stock_units_per(db, probe, purchase)
+    except UnitConversionError as error:
+        raise ItemUnitError(_no_size_message(db, product, stock, purchase)) from error
+    # The same rounding sync_purchase_factor stores with, so a size this lets
+    # through is one the item can hold.
+    if size.quantize(_FACTOR_PLACES, rounding=ROUND_HALF_UP) <= 0:
+        raise ItemUnitError(
+            f"One {tidy_unit_code(db, purchase)} is too small to record in {tidy_unit_code(db, stock)} "
+            f"for {getattr(product, 'sku', None) or 'this item'}: the purchase factor keeps six decimal places. "
+            f"Choose a larger purchase unit or a smaller stock unit."
+        )
+
+
+def follow_stock_unit(db: Session, product: Any, new_unit: str, item_type: Any = None) -> Optional[str]:
+    """The purchase unit to store when the stock unit changes and none was sent.
+
+    An item bought in its stock unit goes on being bought in it (EA to G gives
+    a purchase unit of G, or KG for a material). Otherwise None: the purchase
+    unit stays as it is.
+    """
+    if _same(db, getattr(product, "purchase_uom", None), getattr(product, "unit", None)):
+        kind = item_type if item_type is not None else getattr(product, "item_type", None)
+        return default_purchase_unit(new_unit, kind)
+    return None
+
+
 def sync_purchase_factor(db: Session, product: Any, *, purchase_unit_changed: bool = True) -> None:
     """Keep ``purchase_factor`` in step with the purchase unit and its size.
 
     The size comes from the unit table for a unit of the same kind as the stock
-    unit, and from the item's own unit otherwise. Where nothing gives a size
-    (a BOX with no size on the item) a changed purchase unit clears the factor,
-    so an old pack size is not read as the new unit's; an unchanged one keeps it.
+    unit, and from the item's own unit otherwise. Where nothing gives a size (a
+    BOX with no size on the item) a changed unit is refused: clearing the factor
+    would leave cost readers taking a price per BOX as a price per EA. Writers
+    call ``require_purchase_size`` before they change anything, so this refusal
+    is the last line, not the usual one. An unchanged unit keeps its factor.
     """
     size = purchase_size(db, product)
     if size is not None:
@@ -182,8 +253,12 @@ def sync_purchase_factor(db: Session, product: Any, *, purchase_unit_changed: bo
         if rounded > 0:
             product.purchase_factor = rounded
             return
-    if purchase_unit_changed:
+    if not purchase_unit_changed:
+        return
+    if not tidy_unit_code(db, getattr(product, "purchase_uom", None)):
         product.purchase_factor = None
+        return
+    raise ItemUnitError(_no_size_message(db, product, getattr(product, "unit", None), product.purchase_uom))
 
 
 # ---------------------------------------------------------------------------
