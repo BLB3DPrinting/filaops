@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.models.inventory import Inventory
 from app.models.product import Product
 from app.models.product_unit import ProductUnit
+from app.models.uom import UnitOfMeasure
 from app.services import data_import_service, item_service, product_service
 from app.services import item_unit_service as units
 from app.services.item_import_service import import_items_from_csv
@@ -276,3 +277,27 @@ class TestASizeTooSmallToRecord:
         with pytest.raises(units.ItemUnitError, match="too small to record"):
             units.require_purchase_size(db, item, unit="KG", purchase_uom="G")
         assert (item.unit, item.purchase_uom) == ("G", "G")
+
+
+class TestAGuessedPurchaseUnitTheInstallDoesNotKnow:
+    def test_it_gives_way_to_the_stock_unit(self, db):
+        db.query(UnitOfMeasure).filter(UnitOfMeasure.code == "EA").update({"active": False})
+        db.flush()
+        sku = _sku("GUESS")
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Type,Unit\n{sku},Rope,supply,M\n".encode(), update_existing=True
+        )
+        assert result["created"] == 1, result["errors"]
+        item = db.query(Product).filter(Product.sku == sku).one()
+        assert (item.unit, item.purchase_uom) == ("M", "M")
+
+    def test_one_sent_in_the_file_is_still_refused(self, db):
+        db.query(UnitOfMeasure).filter(UnitOfMeasure.code == "EA").update({"active": False})
+        db.flush()
+        sku = _sku("GUESS2")
+        result = import_items_from_csv(
+            db, file_content=f"SKU,Name,Type,Unit,Purchase UOM\n{sku},Rope,supply,M,EA\n".encode(),
+            update_existing=True,
+        )
+        assert result["created"] == 0
+        assert db.query(Product).filter(Product.sku == sku).first() is None

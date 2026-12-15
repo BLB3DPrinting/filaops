@@ -376,15 +376,21 @@ def import_items_from_csv(
                         unit_value = recommended_unit
 
                 final_unit = item_units.require_item_unit(db, unit_value or "EA")
-                final_purchase_uom = item_units.require_item_unit(
-                    db,
-                    purchase_uom_value or item_units.default_purchase_unit(final_unit, item_type_str),
-                    field="purchase unit",
-                )
-                if not purchase_uom_from_file:
-                    # A guessed purchase unit that nothing gives a size for
-                    # (EA on an item stocked in M) gives way to the stock unit.
+                if purchase_uom_from_file:
+                    final_purchase_uom = item_units.require_item_unit(
+                        db, purchase_uom_value, field="purchase unit"
+                    )
+                else:
+                    # A guessed purchase unit the install does not know, or that
+                    # nothing gives a size for (EA on an item stocked in M), gives
+                    # way to the default for the stock unit. A purchase unit sent
+                    # in the file is still refused when it is unknown.
                     try:
+                        final_purchase_uom = item_units.require_item_unit(
+                            db,
+                            purchase_uom_value or item_units.default_purchase_unit(final_unit, item_type_str),
+                            field="purchase unit",
+                        )
                         item_units.require_purchase_size(
                             db, None, unit=final_unit, purchase_uom=final_purchase_uom
                         )
