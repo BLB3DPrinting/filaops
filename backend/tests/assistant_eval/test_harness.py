@@ -524,4 +524,3 @@ def test_count_from_the_right_tool_with_wrong_args_does_not_count(qset):
     r = score_question(q, Answer("3 production orders are released.", calls, outcome="answered"),
                        qset["read_tools"], SEED)
     assert r["checks"]["expected_values"] is False
-
