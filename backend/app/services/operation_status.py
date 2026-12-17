@@ -16,7 +16,7 @@ from app.models.manufacturing import Resource
 from app.services.operation_blocking import check_operation_blocking
 from app.services.resource_scheduling import check_resource_available_now
 from app.services.inventory_service import consume_operation_material, process_production_completion
-from app.services.status_sync_service import sync_on_production_complete
+from app.services.status_sync_service import lock_sale_before_receipt, sync_on_production_complete
 
 
 logger = logging.getLogger(__name__)
@@ -204,6 +204,7 @@ def update_po_status(
             # the explicit /complete endpoint is called
             qty_completed = po.quantity_completed or po.quantity_ordered
             try:
+                lock_sale_before_receipt(db, po.sales_order_id)
                 process_production_completion(
                     db=db,
                     production_order=po,
@@ -215,11 +216,13 @@ def update_po_status(
                     f"Auto-completed inventory receipt for {po.code}: "
                     f"{qty_completed} units of product {po.product_id}"
                 )
-            except Exception as e:
-                logger.error(
-                    f"Failed to process inventory for {po.code}: {e}"
-                )
-                # Don't fail the operation completion - log and continue
+            except Exception as exc:
+                # The caller owns the transaction, which may include several operations.
+                logger.exception("Failed to process inventory for %s", po.code)
+                raise OperationError(
+                    "Inventory posting failed. Production completion could not be saved.",
+                    status_code=500,
+                ) from exc
 
             # === AUTO-SYNC: Update parent sales order status ===
             try:
@@ -470,6 +473,9 @@ def complete_operation(
     scrap_result = None
     if quantity_scrapped > Decimal("0") and scrap_reason:
         from app.services.scrap_service import process_operation_scrap, ScrapError
+        # Scrap can post a journal and link a replacement to this sale before
+        # update_po_status runs, even when the original order finishes short.
+        lock_sale_before_receipt(db, po.sales_order_id)
         try:
             scrap_result = process_operation_scrap(
                 db=db,

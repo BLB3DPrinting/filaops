@@ -7,7 +7,6 @@ Covers:
 """
 import pytest
 from decimal import Decimal
-from datetime import datetime, timezone
 
 from app.services.status_sync_service import (
     sync_on_production_complete,
@@ -55,12 +54,141 @@ class TestSyncOnProductionComplete:
             product_id=product.id, quantity=1,
             unit_price=Decimal("10.00"), status="in_production"
         )
-        wo = make_production_order(product_id=product.id, status="complete")
+        wo = make_production_order(
+            product_id=product.id, status="complete", quantity=1, quantity_completed=1
+        )
         wo.sales_order_id = so.id
         db.flush()
         result = sync_on_production_complete(db, wo)
         # Should update SO to ready_to_ship since all WOs complete
         assert result is True
+
+    def test_completion_refreshes_cached_sales_order(
+        self, db, make_product, make_sales_order, make_production_order
+    ):
+        from app.models.sales_order import SalesOrder
+
+        product = make_product()
+        so = make_sales_order(product_id=product.id, status="in_production")
+        po = make_production_order(
+            product_id=product.id, sales_order_id=so.id, status="complete",
+            quantity=1, quantity_completed=1,
+        )
+        # Simulate a cancellation visible to the locking read but absent from the ORM cache.
+        db.execute(
+            SalesOrder.__table__.update().where(SalesOrder.id == so.id).values(status="cancelled")
+        )
+        assert so.status == "in_production"
+
+        assert sync_on_production_complete(db, po) is False
+        db.flush()
+        db.refresh(so)
+        assert so.status == "cancelled"
+        assert so.fulfillment_status == "pending"
+
+    @pytest.mark.parametrize("path", ["qc", "operation", "bulk", "scrap"])
+    def test_receipts_lock_sale_before_journal(
+        self, client, db, make_product, make_sales_order, make_production_order,
+        make_work_center, path,
+    ):
+        """Shipping holds the sale when taking the journal lock. Receipts must match."""
+        from sqlalchemy import event
+
+        from app.models.production_order import ProductionOrderOperation
+        from app.models.scrap_reason import ScrapReason
+        from app.services.operation_status import complete_operation
+        from app.services.production_order_execution_service import complete_production_order
+
+        product = make_product(
+            item_type="finished_good", standard_cost=Decimal("5.00"), average_cost=Decimal("5.00")
+        )
+        so = make_sales_order(product_id=product.id, status="in_production")
+        po = make_production_order(
+            product_id=product.id, sales_order_id=so.id, quantity=1,
+            status="printed" if path == "qc" else "in_progress",
+            quantity_completed=1 if path == "qc" else 0,
+        )
+        if path in ("operation", "scrap"):
+            center = make_work_center(labor_rate_per_hour=Decimal("60.00"))
+            op = ProductionOrderOperation(
+                production_order_id=po.id, work_center_id=center.id,
+                status="running", sequence=10, planned_run_minutes=5,
+            )
+            db.add(op)
+            if path == "scrap":
+                db.add(ScrapReason(code="receipt_test", name="Receipt test", active=True))
+            db.flush()
+
+        locks = []
+        connection = db.connection()
+
+        def record_locks(conn, cursor, statement, parameters, context, executemany):
+            sql = " ".join(statement.lower().split())
+            if "from sales_orders " in sql and "for update" in sql:
+                locks.append("sale")
+            if "pg_advisory_xact_lock" in sql:
+                locks.append("advisory")
+
+        event.listen(connection, "after_cursor_execute", record_locks)
+        try:
+            if path == "qc":
+                response = client.post(f"/api/v1/admin/fulfillment/queue/{po.id}/pass-qc")
+                assert response.status_code == 200, response.text
+            elif path == "operation":
+                complete_operation(db, po.id, op.id, quantity_completed=Decimal("1"))
+            elif path == "scrap":
+                _, scrap = complete_operation(
+                    db, po.id, op.id, quantity_completed=Decimal("0"),
+                    quantity_scrapped=Decimal("1"), scrap_reason="receipt_test",
+                    create_replacement=True,
+                )
+                assert scrap["journal_entry_number"]
+                assert scrap["replacement_order"]["id"]
+                assert po.status == "short"
+            else:
+                complete_production_order(db, po.id, "test@example.com", quantity_good=1)
+        finally:
+            event.remove(connection, "after_cursor_execute", record_locks)
+
+        assert "sale" in locks and "advisory" in locks
+        assert locks.index("sale") < locks.index("advisory")
+        assert so.status == ("in_production" if path == "scrap" else "ready_to_ship")
+
+    def test_short_qc_sibling_requires_explicit_sales_close_short(
+        self, db, make_product, make_sales_order, make_production_order
+    ):
+        from app.models.close_short_record import CloseShortRecord
+        from app.models.sales_order import SalesOrderLine
+        from app.services.sales_order_service import close_short_sales_order
+
+        product = make_product(selling_price=Decimal("10.00"))
+        so = make_sales_order(product_id=product.id, quantity=48, status="in_production")
+        line = SalesOrderLine(
+            sales_order_id=so.id, product_id=product.id,
+            quantity=48, unit_price=Decimal("10.00"), total=Decimal("480.00"),
+        )
+        db.add(line)
+        db.flush()
+        make_production_order(
+            product_id=product.id, sales_order_id=so.id, sales_order_line_id=line.id,
+            status="completed", quantity=24, quantity_completed=22, quantity_scrapped=2,
+        )
+        full = make_production_order(
+            product_id=product.id, sales_order_id=so.id, sales_order_line_id=line.id,
+            status="complete", quantity=24, quantity_completed=24,
+        )
+        sync_on_production_complete(db, full)
+        assert line.allocated_quantity == 46
+        assert so.status == "in_production"
+        assert so.fulfillment_status == "pending"
+
+        close_short_sales_order(db, so.id, user_id=1, reason="Accept the two-unit shortage")
+        db.flush()
+        assert so.closed_short and so.status == "ready_to_ship"
+        assert line.quantity == 46 and line.original_quantity == 48
+        assert db.query(CloseShortRecord).filter_by(
+            entity_type="sales_order", entity_id=so.id
+        ).count() == 1
 
     def test_not_all_wos_complete_no_update(self, db, make_product, make_sales_order, make_production_order):
         product = make_product(selling_price=Decimal("10.00"))
@@ -68,7 +196,9 @@ class TestSyncOnProductionComplete:
             product_id=product.id, quantity=2,
             unit_price=Decimal("10.00"), status="in_production"
         )
-        wo1 = make_production_order(product_id=product.id, status="complete")
+        wo1 = make_production_order(
+            product_id=product.id, status="complete", quantity=1, quantity_completed=1
+        )
         wo1.sales_order_id = so.id
         wo2 = make_production_order(product_id=product.id, status="in_progress")
         wo2.sales_order_id = so.id

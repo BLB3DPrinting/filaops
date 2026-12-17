@@ -509,6 +509,13 @@ class TestCompletePrint:
         assert data["quantities"]["bad"] == 2
         assert data["scrap_recorded"] is not None
         assert data["scrap_recorded"]["quantity_scrapped"] == 2
+        db.refresh(po)
+        assert (po.quantity_completed, po.quantity_scrapped) == (8, 2)
+        passed = client.post(f"{BASE}/queue/{po.id}/pass-qc")
+        assert passed.status_code == 200
+        assert passed.json()["finished_goods_added"]["quantity_added"] == 8
+        assert "ready to ship" not in passed.json()["message"].lower()
+        assert client.post(f"{BASE}/queue/{po.id}/pass-qc").status_code == 400
 
     def test_complete_print_shortfall_detected(
         self, client, db, make_product, make_production_order
@@ -606,7 +613,9 @@ class TestPassQC:
             item_type="finished_good",
             standard_cost=Decimal("5.00"),
         )
-        po = make_production_order(product_id=product.id, status="printed", quantity=10)
+        po = make_production_order(
+            product_id=product.id, status="printed", quantity=10, quantity_completed=10
+        )
 
         resp = client.post(f"{BASE}/queue/{po.id}/pass-qc")
         assert resp.status_code == 200
@@ -623,7 +632,9 @@ class TestPassQC:
             item_type="finished_good",
             standard_cost=Decimal("5.00"),
         )
-        po = make_production_order(product_id=product.id, status="printed", quantity=5)
+        po = make_production_order(
+            product_id=product.id, status="printed", quantity=5, quantity_completed=5
+        )
 
         resp = client.post(f"{BASE}/queue/{po.id}/pass-qc?qc_notes=Looks+great")
         assert resp.status_code == 200
@@ -648,6 +659,7 @@ class TestPassQC:
             product_id=product.id,
             status="printed",
             quantity=2,
+            quantity_completed=2,
             sales_order_id=so.id,
         )
 
@@ -657,6 +669,55 @@ class TestPassQC:
 
         db.refresh(so)
         assert so.status == "ready_to_ship"
+
+    @pytest.mark.parametrize("status", ["cancelled", "on_hold", "shipped"])
+    def test_pass_qc_does_not_reopen_sales_order(
+        self, client, db, make_product, make_production_order, make_sales_order, status
+    ):
+        product = make_product(item_type="finished_good", standard_cost=Decimal("5.00"))
+        so = make_sales_order(product_id=product.id, quantity=2, status=status)
+        po = make_production_order(
+            product_id=product.id, sales_order_id=so.id, status="printed",
+            quantity=2, quantity_completed=2,
+        )
+
+        response = client.post(f"{BASE}/queue/{po.id}/pass-qc")
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["finished_goods_added"]["quantity_added"] == 2
+        assert data["sales_order_status"] is None
+        assert "ready to ship" not in data["message"].lower()
+        db.refresh(so)
+        assert so.status == status
+
+    @pytest.mark.parametrize(
+        "first_good,second_good,ready",
+        [(22, 24, False), (24, 22, False), (0, 24, False), (22, 26, False), (24, 24, True)],
+    )
+    def test_pass_qc_checks_all_linked_orders(
+        self, client, db, make_product, make_production_order, make_sales_order,
+        first_good, second_good, ready,
+    ):
+        """A full receipt must not release an unfinished or short sibling."""
+        product = make_product(item_type="finished_good", standard_cost=Decimal("5.00"))
+        so = make_sales_order(product_id=product.id, quantity=48, status="in_production")
+        orders = [
+            make_production_order(
+                product_id=product.id, sales_order_id=so.id, status="printed",
+                quantity=24, quantity_completed=good, quantity_scrapped=max(0, 24 - good),
+            )
+            for good in (first_good, second_good)
+        ]
+
+        for index, po in enumerate(orders):
+            response = client.post(f"{BASE}/queue/{po.id}/pass-qc")
+            assert response.status_code == 200, response.text
+            data = response.json()
+            released = index == 1 and ready
+            assert data["sales_order_status"] == ("ready_to_ship" if released else None)
+            assert ("ready to ship" in data["message"].lower()) == released
+            db.refresh(so)
+            assert so.status == ("ready_to_ship" if released else "in_production")
 
     def test_pass_qc_wrong_status(
         self, client, db, make_product, make_production_order
@@ -682,7 +743,9 @@ class TestPassQC:
             item_type="finished_good",
             standard_cost=Decimal("5.00"),
         )
-        po = make_production_order(product_id=product.id, status="printed", quantity=10)
+        po = make_production_order(
+            product_id=product.id, status="printed", quantity=10, quantity_completed=10
+        )
 
         resp = client.post(f"{BASE}/queue/{po.id}/pass-qc")
         assert resp.status_code == 200
@@ -2129,7 +2192,9 @@ class TestPassQCExtended:
             item_type="finished_good",
             standard_cost=Decimal("5.00"),
         )
-        po = make_production_order(product_id=product.id, status="printed", quantity=1)
+        po = make_production_order(
+            product_id=product.id, status="printed", quantity=1, quantity_completed=1
+        )
 
         resp = client.post(f"{BASE}/queue/{po.id}/pass-qc")
         assert resp.status_code == 200
@@ -2143,7 +2208,9 @@ class TestPassQCExtended:
             item_type="finished_good",
             standard_cost=Decimal("5.00"),
         )
-        po = make_production_order(product_id=product.id, status="printed", quantity=3)
+        po = make_production_order(
+            product_id=product.id, status="printed", quantity=3, quantity_completed=3
+        )
 
         resp = client.post(f"{BASE}/queue/{po.id}/pass-qc")
         assert resp.status_code == 200
@@ -2159,7 +2226,9 @@ class TestPassQCExtended:
             item_type="finished_good",
             standard_cost=Decimal("2.00"),
         )
-        po = make_production_order(product_id=product.id, status="printed", quantity=7)
+        po = make_production_order(
+            product_id=product.id, status="printed", quantity=7, quantity_completed=7
+        )
 
         resp = client.post(f"{BASE}/queue/{po.id}/pass-qc")
         assert resp.status_code == 200

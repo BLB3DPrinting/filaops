@@ -82,6 +82,7 @@ def complete_production_order(
     """
     from app.services.inventory_service import process_production_completion
     from app.services.production_order_service import get_production_order
+    from app.services.status_sync_service import lock_sale_before_receipt, sync_on_production_complete
 
     order = get_production_order(db, order_id)
 
@@ -117,6 +118,7 @@ def complete_production_order(
 
     # Process inventory transaction
     try:
+        lock_sale_before_receipt(db, order.sales_order_id)
         process_production_completion(
             db=db,
             production_order=order,
@@ -166,7 +168,6 @@ def complete_production_order(
         # in in_production and never becomes shippable. sync_on_production_complete
         # is a no-op unless every sibling WO is complete, so it is safe here.
         try:
-            from app.services.status_sync_service import sync_on_production_complete
             sync_on_production_complete(db, order)
         except Exception as e:
             logger.error("Failed to sync sales order for %s: %s", order.code, e)
