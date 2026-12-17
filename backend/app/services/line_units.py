@@ -68,3 +68,27 @@ def quantity_in_line_unit(db: Session, quantity: Any, unit: Optional[str], line_
                 f"({error}). Give the quantity in {line_unit}, or change that line."
             ),
         ) from error
+
+
+def open_po_quantity_in_stock_unit(
+    db: Session, remaining: Any, line_unit: Optional[str], stock_unit: Optional[str]
+) -> Decimal:
+    """What an open purchase order line still has to deliver, in the item's stock unit.
+
+    A line's quantities are in the unit it was ordered in: 5 KG of filament is
+    5, not 5000. Planning, the buy list and the shortage checks compare it with
+    stock and demand in the stock unit, so it is converted by the unit table
+    first. A line with no unit is taken to be in the stock unit.
+
+    A pair the unit table cannot convert (a BOX line on an item stocked by the
+    each) is handed back unchanged. That is how receiving books such a line
+    today, so the number still matches what will arrive. Stage 3 of the unit
+    plan converts those with the line's own factor.
+    """
+    from app.services.unit_conversion import convert_or_keep
+
+    amount = Decimal(str(remaining or 0))
+    if not line_unit or not stock_unit:
+        return amount
+    converted, _ = convert_or_keep(db, amount, line_unit, stock_unit)
+    return Decimal(str(converted))

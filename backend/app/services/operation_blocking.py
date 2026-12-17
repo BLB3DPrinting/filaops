@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.product import Product
+from app.services.line_units import open_po_quantity_in_stock_unit
 from app.models.bom import BOMLine
 from app.models.production_order import (
     ProductionOrder,
@@ -130,11 +131,13 @@ def get_pending_purchase_orders(
         PurchaseOrder.status.in_(active_statuses)
     ).all()
 
+    # Line quantities are in the line's unit (5 KG); stock is in the stock unit (G).
+    stock_unit = db.query(Product.unit).filter(Product.id == product_id).scalar()
     pos = []
     for po, pol in results:
         remaining = (pol.quantity_ordered or Decimal("0")) - (pol.quantity_received or Decimal("0"))
         if remaining > 0:
-            pos.append((po, remaining))
+            pos.append((po, open_po_quantity_in_stock_unit(db, remaining, pol.purchase_unit, stock_unit)))
 
     return pos
 
