@@ -16,7 +16,7 @@ from app.models.manufacturing import Resource
 from app.services.operation_blocking import check_operation_blocking
 from app.services.resource_scheduling import check_resource_available_now
 from app.services.inventory_service import consume_operation_material, process_production_completion
-from app.services.status_sync_service import sync_on_production_complete
+from app.services.status_sync_service import lock_sale_before_receipt, sync_on_production_complete
 
 
 logger = logging.getLogger(__name__)
@@ -204,6 +204,7 @@ def update_po_status(
             # the explicit /complete endpoint is called
             qty_completed = po.quantity_completed or po.quantity_ordered
             try:
+                lock_sale_before_receipt(db, po.sales_order_id)
                 process_production_completion(
                     db=db,
                     production_order=po,

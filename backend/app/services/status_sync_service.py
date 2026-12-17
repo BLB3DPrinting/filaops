@@ -21,8 +21,20 @@ logger = get_logger(__name__)
 COMPLETED_STATUSES = ("complete", "completed", "closed")
 
 
+def lock_sale_before_receipt(db: Session, sales_order_id: int | None) -> None:
+    """Match shipping's lock order before taking any receipt journal locks.
+
+    The transaction keeps the row lock through posting. Status sync then
+    refreshes the sale, including when invoked without an inventory posting.
+    """
+    if sales_order_id:
+        db.query(SalesOrder.id).filter(
+            SalesOrder.id == sales_order_id
+        ).with_for_update(of=SalesOrder).first()
+
+
 def production_ready_to_ship(
-    db: Session, sales_order_id: int, current: ProductionOrder
+    db: Session, sales_order: SalesOrder, current: ProductionOrder
 ) -> bool:
     """Check each linked order under the parent sales order lock.
 
@@ -30,13 +42,14 @@ def production_ready_to_ship(
     order cannot cover another's shortage. Only sales close-short can accept it.
     """
     if (
-        current.status not in COMPLETED_STATUSES
+        sales_order.status not in ("pending", "confirmed", "in_production")
+        or current.status not in COMPLETED_STATUSES
         or current.quantity_completed < current.quantity_ordered
     ):
         return False
 
     blocking_sibling = db.query(ProductionOrder.id).filter(
-        ProductionOrder.sales_order_id == sales_order_id,
+        ProductionOrder.sales_order_id == sales_order.id,
         ProductionOrder.id != current.id,
         or_(
             ProductionOrder.status.notin_(COMPLETED_STATUSES),
@@ -64,7 +77,7 @@ def sync_on_production_complete(db: Session, production_order: ProductionOrder) 
 
     sales_order = db.query(SalesOrder).filter(
         SalesOrder.id == production_order.sales_order_id
-    ).with_for_update(of=SalesOrder).first()
+    ).with_for_update(of=SalesOrder).populate_existing().first()
 
     if not sales_order:
         logger.warning(
@@ -101,7 +114,7 @@ def sync_on_production_complete(db: Session, production_order: ProductionOrder) 
                 )
                 updated = True
 
-    if not production_ready_to_ship(db, sales_order.id, production_order):
+    if not production_ready_to_ship(db, sales_order, production_order):
         return updated
 
     # Update fulfillment_status if pending
@@ -111,21 +124,14 @@ def sync_on_production_complete(db: Session, production_order: ProductionOrder) 
             f"Auto-updated {sales_order.order_number} fulfillment_status to 'ready' "
             "(all production orders filled)"
         )
-        updated = True
 
-    # Update order status if it's in a pre-shipping state
-    # Valid states that can transition to ready_to_ship when production completes
-    pre_ship_statuses = {"pending", "confirmed", "in_production"}
-    if sales_order.status in pre_ship_statuses:
-        old_status = sales_order.status
-        sales_order.status = "ready_to_ship"
-        logger.info(
-            f"Auto-updated {sales_order.order_number} status from '{old_status}' to 'ready_to_ship' "
-            "(all production orders filled)"
-        )
-        updated = True
-
-    return updated
+    old_status = sales_order.status
+    sales_order.status = "ready_to_ship"
+    logger.info(
+        f"Auto-updated {sales_order.order_number} status from '{old_status}' to 'ready_to_ship' "
+        "(all production orders filled)"
+    )
+    return True
 
 
 def check_sales_order_production_status(db: Session, sales_order_id: int) -> dict:

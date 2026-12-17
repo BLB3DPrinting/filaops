@@ -14,7 +14,7 @@ from app.services import operation_status
 def test_receipt_error_prevents_sales_sync(monkeypatch):
     po = SimpleNamespace(
         status="in_progress", actual_end=None, qc_status=None, code="TEST",
-        quantity_ordered=24, quantity_completed=24,
+        quantity_ordered=24, quantity_completed=24, sales_order_id=None,
         operations=[SimpleNamespace(status="complete")],
     )
     receipt = Mock(side_effect=RuntimeError("simulated post failure"))

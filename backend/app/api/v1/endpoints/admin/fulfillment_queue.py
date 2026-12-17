@@ -1016,6 +1016,17 @@ async def pass_quality_check(
     if qc_notes:
         po.notes = (po.notes + "\n" if po.notes else "") + f"[{datetime.now(timezone.utc).isoformat()}] QC Passed: {qc_notes}"
 
+    # Match shipping's lock order: lock the sale before taking the journal lock.
+    sales_order = None
+    sales_query = db.query(SalesOrder).with_for_update(of=SalesOrder).populate_existing()
+    if po.sales_order_id:
+        sales_order = sales_query.filter(SalesOrder.id == po.sales_order_id).first()
+    elif po.product_id:
+        # Legacy production orders may have only the quote link.
+        quote = db.query(Quote).filter(Quote.product_id == po.product_id).first()
+        if quote:
+            sales_order = sales_query.filter(SalesOrder.quote_id == quote.id).first()
+
     # =========================================================================
     # NO MATERIAL CONSUMPTION HERE - Already done in complete_print()
     #
@@ -1064,19 +1075,8 @@ async def pass_quality_check(
             "journal_entry_id": journal_entry.id if journal_entry else None,
         }
 
-    # Serialize sibling completions on their shared sales order after posting inventory.
-    sales_order = None
-    sales_query = db.query(SalesOrder).with_for_update(of=SalesOrder).populate_existing()
-    if po.sales_order_id:
-        sales_order = sales_query.filter(SalesOrder.id == po.sales_order_id).first()
-    elif po.product_id:
-        # Legacy production orders may have only the quote link.
-        quote = db.query(Quote).filter(Quote.product_id == po.product_id).first()
-        if quote:
-            sales_order = sales_query.filter(SalesOrder.quote_id == quote.id).first()
-
     sales_order_updated = False
-    if sales_order and status_sync_service.production_ready_to_ship(db, sales_order.id, po):
+    if sales_order and status_sync_service.production_ready_to_ship(db, sales_order, po):
         sales_order.status = "ready_to_ship"
         sales_order_updated = True
 

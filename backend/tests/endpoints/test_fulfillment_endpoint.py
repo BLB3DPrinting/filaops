@@ -670,6 +670,26 @@ class TestPassQC:
         db.refresh(so)
         assert so.status == "ready_to_ship"
 
+    @pytest.mark.parametrize("status", ["cancelled", "on_hold", "shipped"])
+    def test_pass_qc_does_not_reopen_sales_order(
+        self, client, db, make_product, make_production_order, make_sales_order, status
+    ):
+        product = make_product(item_type="finished_good", standard_cost=Decimal("5.00"))
+        so = make_sales_order(product_id=product.id, quantity=2, status=status)
+        po = make_production_order(
+            product_id=product.id, sales_order_id=so.id, status="printed",
+            quantity=2, quantity_completed=2,
+        )
+
+        response = client.post(f"{BASE}/queue/{po.id}/pass-qc")
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["finished_goods_added"]["quantity_added"] == 2
+        assert data["sales_order_status"] is None
+        assert "ready to ship" not in data["message"].lower()
+        db.refresh(so)
+        assert so.status == status
+
     @pytest.mark.parametrize(
         "first_good,second_good,ready",
         [(22, 24, False), (24, 22, False), (0, 24, False), (22, 26, False), (24, 24, True)],

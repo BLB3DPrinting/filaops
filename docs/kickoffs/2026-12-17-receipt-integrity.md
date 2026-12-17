@@ -22,3 +22,9 @@ Use only `blb3d-automation`. Verify both Git and the GitHub CLI, reconcile the s
 1. Reproduce the sibling-order finding in #1134 with both QC sequences and the shared production completion service.
 2. Check readiness across the sales order. Every linked production order must finish and meet its own quantity before automatic release. Leave explicit shortage acceptance to the sales order close-short workflow.
 3. Verify that a full second receipt still releases a fully supplied order and that intentional close-short records the adjusted quantities. Keep dependency maintenance separate from this receipt change.
+
+## Sales order locking and status review
+
+1. Reproduce the second review's lock ordering, stale sales data and invalid shipping transitions. Exercise QC, individual operations and bulk production receipts against disposable PostgreSQL.
+2. Acquire the parent sales lock before posting a receipt journal, in the same order as shipping. Refresh the locked sale before synchronizing and share the allowed shipping transitions across completion paths.
+3. Verify that receipt failures still roll back and that held, cancelled and shipped orders keep their status. Rerun the receipt checks and record every review response.
