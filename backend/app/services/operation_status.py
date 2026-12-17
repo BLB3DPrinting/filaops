@@ -473,6 +473,9 @@ def complete_operation(
     scrap_result = None
     if quantity_scrapped > Decimal("0") and scrap_reason:
         from app.services.scrap_service import process_operation_scrap, ScrapError
+        # Scrap can post a journal and link a replacement to this sale before
+        # update_po_status runs, even when the original order finishes short.
+        lock_sale_before_receipt(db, po.sales_order_id)
         try:
             scrap_result = process_operation_scrap(
                 db=db,

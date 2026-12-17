@@ -86,7 +86,7 @@ class TestSyncOnProductionComplete:
         assert so.status == "cancelled"
         assert so.fulfillment_status == "pending"
 
-    @pytest.mark.parametrize("path", ["qc", "operation", "bulk"])
+    @pytest.mark.parametrize("path", ["qc", "operation", "bulk", "scrap"])
     def test_receipts_lock_sale_before_journal(
         self, client, db, make_product, make_sales_order, make_production_order,
         make_work_center, path,
@@ -95,6 +95,7 @@ class TestSyncOnProductionComplete:
         from sqlalchemy import event
 
         from app.models.production_order import ProductionOrderOperation
+        from app.models.scrap_reason import ScrapReason
         from app.services.operation_status import complete_operation
         from app.services.production_order_execution_service import complete_production_order
 
@@ -107,12 +108,15 @@ class TestSyncOnProductionComplete:
             status="printed" if path == "qc" else "in_progress",
             quantity_completed=1 if path == "qc" else 0,
         )
-        if path == "operation":
+        if path in ("operation", "scrap"):
+            center = make_work_center(labor_rate_per_hour=Decimal("60.00"))
             op = ProductionOrderOperation(
-                production_order_id=po.id, work_center_id=make_work_center().id,
+                production_order_id=po.id, work_center_id=center.id,
                 status="running", sequence=10, planned_run_minutes=5,
             )
             db.add(op)
+            if path == "scrap":
+                db.add(ScrapReason(code="receipt_test", name="Receipt test", active=True))
             db.flush()
 
         locks = []
@@ -132,6 +136,15 @@ class TestSyncOnProductionComplete:
                 assert response.status_code == 200, response.text
             elif path == "operation":
                 complete_operation(db, po.id, op.id, quantity_completed=Decimal("1"))
+            elif path == "scrap":
+                _, scrap = complete_operation(
+                    db, po.id, op.id, quantity_completed=Decimal("0"),
+                    quantity_scrapped=Decimal("1"), scrap_reason="receipt_test",
+                    create_replacement=True,
+                )
+                assert scrap["journal_entry_number"]
+                assert scrap["replacement_order"]["id"]
+                assert po.status == "short"
             else:
                 complete_production_order(db, po.id, "test@example.com", quantity_good=1)
         finally:
@@ -139,7 +152,7 @@ class TestSyncOnProductionComplete:
 
         assert "sale" in locks and "advisory" in locks
         assert locks.index("sale") < locks.index("advisory")
-        assert so.status == "ready_to_ship"
+        assert so.status == ("in_production" if path == "scrap" else "ready_to_ship")
 
     def test_short_qc_sibling_requires_explicit_sales_close_short(
         self, db, make_product, make_sales_order, make_production_order

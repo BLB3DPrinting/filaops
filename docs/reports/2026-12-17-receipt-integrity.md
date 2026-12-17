@@ -19,20 +19,26 @@ Both paths now lock the parent sales order and check each linked production orde
 
 [The first reply](https://github.com/BLB3DPrinting/filaops/pull/1134#discussion_r4967591583) explained the sibling checks in `23da281e` and the six regressions. The session resolved that thread.
 
-[The second review](https://github.com/BLB3DPrinting/filaops/pull/1134#pullrequestreview-6398393308) raised three issues. PostgreSQL traces showed QC, individual operations and bulk completion took advisory locks ahead of the sales order lock. All three now lock the sale before receipt posting, matching shipping. A locking refresh reads the latest sales order state. QC and completion only release pending, confirmed or in-production sales orders.
+[The second review](https://github.com/BLB3DPrinting/filaops/pull/1134#pullrequestreview-6398393308) raised three issues. The review session replied on each thread after pushing `1f4fa9cf` and verified that all three were resolved.
 
-The owner requested that the dependency blocker stay separate. [The audit](https://app.circleci.com/workflow/b8aa7030-6c8f-4a37-a17c-2444d6a94a50/job/104082e6-c3d5-4c89-ac50-293d94c19deb) passed for Python but blocked on Vite 8.3.5. The frontend lockfile matches `main` byte for byte. [Dependency PR #1132](https://github.com/BLB3DPrinting/filaops/pull/1132) includes Vite 8.4.1 and passed its audit. Recheck against updated `main` once the dependency fix lands.
+- [Lock order](https://github.com/BLB3DPrinting/filaops/pull/1134#discussion_r4968356942) — QC, individual operations and bulk completion now lock the sale before posting a receipt journal, matching shipping.
+- [Shipping eligibility](https://github.com/BLB3DPrinting/filaops/pull/1134#discussion_r4968357500) — QC and completion only release pending, confirmed or in-production sales orders.
+- [Stale sales data](https://github.com/BLB3DPrinting/filaops/pull/1134#discussion_r4968357964) — status synchronization refreshes the locked sale before acting on its status.
+
+[The third review](https://github.com/BLB3DPrinting/filaops/pull/1134#discussion_r4968431049) identified an earlier journal posting during scrap. Completion now locks the sale before posting scrap or creating a replacement. The receipt lock remains in place for paths that reach completion without posting scrap.
+
+The owner requested that the dependency blocker stay separate. [The initial audit](https://app.circleci.com/workflow/fc7dfe30-c502-4b1c-92a0-7d11ce9cb8eb/job/f419f287-f573-4c8f-b40f-ac6902a6f86b) passed for Python but blocked on Vite 8.3.5. [Dependency PR #1132](https://github.com/BLB3DPrinting/filaops/pull/1132) landed separately on `main` at `3553f9b2` with Vite 8.4.1. The three commits reviewed above were rebased onto that revision. Their patches and the contents of all nine files were unchanged. The PR has no frontend or dependency changes.
 
 ## Pending for the board
 
-The first session could not reach the board. The review session read the private board and its open notes on retry. Its session row editor requires ArtifactData, unavailable here. Use this report's path and item number as the reference for unposted items.
+The first session could not reach the board. The review session read the private board and its open notes on retry. The session row editor requires ArtifactData, unavailable here, and the visible note form posts as the owner. Items 1, 2, 5 and 6 are pending. Before posting, check for each reference using `docs/reports/2026-12-17-receipt-integrity.md` and the item number. Both fault entries were verified in the register after a reload.
 
-1. Receipt integrity front, waiting-session. PR #1134 on `codex/spooly-receipt-integrity` corrects QC quantities, rollback on failed receipts and premature release of sales orders. Wait for the dependency fix tracked separately in #1132. Then verify the updated branch and return the merge decision to the owner.
+1. Receipt integrity front, waiting-owner. PR #1134 on `codex/spooly-receipt-integrity` corrects QC quantities, rollback on failed receipts and premature release of sales orders. Dependency PR #1132 landed separately. Check the latest CI and approval state before the owner decides whether to merge. No deployment is authorized.
 2. Operations note. Existing printed records with no trustworthy output counts need reconciliation before QC. Determine the actual quantities from independent evidence. No automated backfill is included.
 3. Posted on 2026-12-17 by `codex-receipt-integrity-20261217-1737` as fault F-131, fix in review. QC received the ordered quantity for a short run. The controlled rerun received the 22 good units out of 24 ordered. Keep the regression active for release verification.
 4. Posted on 2026-12-17 by `codex-receipt-integrity-20261217-1737` as fault F-132, fix in review. Completion continued after an inventory posting failure. The controlled rerun rolled back both simulated failures and posted once on retry. Keep the regression active for release verification.
 5. Unit rebuild note. PR #1134 compares good and ordered counts in each production order's existing unit. When integrating unit changes, keep those counts comparable and rerun the QC and sales close-short tests. A surplus on one order must not cover a shortage on another.
-6. CI and releases note. PR #1134 inherits the frontend lockfile from main. The dependency audit blocks on Vite. Track the update in #1132 and recheck #1134 after the dependency fix lands.
+6. CI and releases note. PR #1134 was rebased onto `main` after #1132 landed. Use the results on the rebased head when checking the dependency audit. The earlier Vite failure was on the previous lockfile.
 
 ## Local checks
 
@@ -41,20 +47,22 @@ The first session could not reach the board. The review session read the private
 - Git whitespace check — passed.
 - Patched PostgreSQL suite - 19 passed, 1 expected skip, 122 warnings in 6.18 seconds. QC received 22 of 24. Both simulated posting failures rolled back. Retry and concurrent submissions each produced one receipt.
 - Database restore - passed. One synthetic order, one receipt and one journal matched. Data hash 210c5cd221e5f6987f1628985c56a6fc00d4a20d56ab75de7592c0198c6c16ce. Uploads and instance configuration were outside this run.
-- Review rerun of the same disposable suite — 19 passed, one expected compatibility skip. The fresh restore matched one order, one receipt and one journal, with matching source and restore data hashes.
+- Review rerun of the same disposable suite — 19 passed, one expected compatibility skip for an older Core without batching. The fresh restore matched one order, one receipt and one journal, with source and restored data both hashing to `6a16fffb38c57fd86054881077ed5f3cf13ae9a50a7c65cdf0e9732730049ccc`.
 - Core fulfillment endpoints, operation services, scheduling, receipt and journal tests on Windows with disposable PostgreSQL 16 — 382 passed, including the eight isolated cases above. Expanding to sales, production, status synchronization and close-short gave 880 passes, including the six new regressions.
 - Seven second-review regressions failed before the fix and passed after it. Three verified SQL lock order, three checked that QC preserved cancelled, held and shipped statuses, and one checked a cached order against a newer cancellation. The expanded Windows suite including inventory and transaction services passed 1,061 tests in 35.60 seconds.
+- The scrap regression failed before the earlier lock and passed after it. The final Windows run included the scrap service tests and passed 1,078 tests in 35.11 seconds.
+- Six additional concurrency checks passed on disposable PostgreSQL 16 with the application's session settings. QC, operation and bulk receipts waited on a locked sale while the other session took the journal number lock. Each preserved the other session's change and posted a single receipt and journal. Full scrap preserved a hold and created one replacement, one journal and no receipt. Simultaneous sibling QC released a fully supplied sale exactly once and held a short sale.
 - Ruff, backend compilation and version parity — passed.
 - Repository guardrail, workflow, audit and version tests — 32 passed. The 14 blocked-string gate tests passed in Ubuntu after the Windows runner sent a Windows path to Linux Bash.
 
 ## Status checks
 
-Results for `23da281e` before the second review fixes. GitHub recorded an unknown error for the Python analysis even though both CircleCI analysis jobs and the upload passed. CodeQL had zero annotations.
+Results for `1f4fa9cf` before the scrap fix and dependency rebase. The GitHub Python analysis that returned an unknown error on `23da281e` completed successfully on this push. CodeQL had zero annotations. CircleCI passed 8,158 backend tests with seven skips and 1,020 frontend tests.
 
 | Check | Result |
 | --- | --- |
-| CodeQL | Neutral, Python analysis missing |
-| CodeRabbit | Passed, three inline findings |
+| CodeQL | Passed |
+| CodeRabbit | Passed, one inline finding |
 | ci/circleci: codeql-javascript-typescript | Passed |
 | ci/circleci: codeql-python | Passed |
 | ci/circleci: codeql-upload | Passed |
