@@ -16,3 +16,9 @@ Done requires 22 received for 22 accepted, no receipt for zero good, no duplicat
 “I authorize the commit, push, pull request, and review workflow for the existing receipt integrity corrections.”
 
 Use only `blb3d-automation`. Verify both Git and the GitHub CLI, reconcile the six files with current `main`, rerun the isolated and Core checks, and open a draft pull request. Triage the checks and automated reviews, fix actionable findings, and record the outcome. Leave the merge decision with the owner. No deployment or production writes.
+
+## Review follow-up
+
+1. Reproduce the sibling-order finding in #1134 with both QC sequences and the shared production completion service.
+2. Check readiness across the sales order. Every linked production order must finish and meet its own quantity before automatic release. Leave explicit shortage acceptance to the sales order close-short workflow.
+3. Verify that a full second receipt still releases a fully supplied order and that intentional close-short records the adjusted quantities. Keep dependency maintenance separate from this receipt change.

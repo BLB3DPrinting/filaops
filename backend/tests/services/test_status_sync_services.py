@@ -7,7 +7,6 @@ Covers:
 """
 import pytest
 from decimal import Decimal
-from datetime import datetime, timezone
 
 from app.services.status_sync_service import (
     sync_on_production_complete,
@@ -55,12 +54,50 @@ class TestSyncOnProductionComplete:
             product_id=product.id, quantity=1,
             unit_price=Decimal("10.00"), status="in_production"
         )
-        wo = make_production_order(product_id=product.id, status="complete")
+        wo = make_production_order(
+            product_id=product.id, status="complete", quantity=1, quantity_completed=1
+        )
         wo.sales_order_id = so.id
         db.flush()
         result = sync_on_production_complete(db, wo)
         # Should update SO to ready_to_ship since all WOs complete
         assert result is True
+
+    def test_short_qc_sibling_requires_explicit_sales_close_short(
+        self, db, make_product, make_sales_order, make_production_order
+    ):
+        from app.models.close_short_record import CloseShortRecord
+        from app.models.sales_order import SalesOrderLine
+        from app.services.sales_order_service import close_short_sales_order
+
+        product = make_product(selling_price=Decimal("10.00"))
+        so = make_sales_order(product_id=product.id, quantity=48, status="in_production")
+        line = SalesOrderLine(
+            sales_order_id=so.id, product_id=product.id,
+            quantity=48, unit_price=Decimal("10.00"), total=Decimal("480.00"),
+        )
+        db.add(line)
+        db.flush()
+        make_production_order(
+            product_id=product.id, sales_order_id=so.id, sales_order_line_id=line.id,
+            status="completed", quantity=24, quantity_completed=22, quantity_scrapped=2,
+        )
+        full = make_production_order(
+            product_id=product.id, sales_order_id=so.id, sales_order_line_id=line.id,
+            status="complete", quantity=24, quantity_completed=24,
+        )
+        sync_on_production_complete(db, full)
+        assert line.allocated_quantity == 46
+        assert so.status == "in_production"
+        assert so.fulfillment_status == "pending"
+
+        close_short_sales_order(db, so.id, user_id=1, reason="Accept the two-unit shortage")
+        db.flush()
+        assert so.closed_short and so.status == "ready_to_ship"
+        assert line.quantity == 46 and line.original_quantity == 48
+        assert db.query(CloseShortRecord).filter_by(
+            entity_type="sales_order", entity_id=so.id
+        ).count() == 1
 
     def test_not_all_wos_complete_no_update(self, db, make_product, make_sales_order, make_production_order):
         product = make_product(selling_price=Decimal("10.00"))
@@ -68,7 +105,9 @@ class TestSyncOnProductionComplete:
             product_id=product.id, quantity=2,
             unit_price=Decimal("10.00"), status="in_production"
         )
-        wo1 = make_production_order(product_id=product.id, status="complete")
+        wo1 = make_production_order(
+            product_id=product.id, status="complete", quantity=1, quantity_completed=1
+        )
         wo1.sales_order_id = so.id
         wo2 = make_production_order(product_id=product.id, status="in_progress")
         wo2.sales_order_id = so.id

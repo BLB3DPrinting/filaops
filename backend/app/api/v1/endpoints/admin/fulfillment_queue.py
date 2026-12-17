@@ -33,6 +33,7 @@ from app.models.production_order import ProductionOrder
 from app.models.quote import Quote
 from app.models.sales_order import SalesOrder
 from app.models.user import User
+from app.services import status_sync_service
 from app.services.cost_basis import cost_per_stock_unit
 from app.services.transaction_service import TransactionService, MaterialConsumption
 
@@ -972,9 +973,7 @@ async def pass_quality_check(
     current_admin: User = Depends(get_current_staff_user),
 ):
     """
-    Mark order as passed QC, receipt finished goods, and mark ready to ship.
-
-    Receive the recorded good units. Keep a short sales order out of the shipping queue.
+    Receive the recorded good units at QC. Release shipping only when all linked orders are filled.
 
     Flow:
     1. start_production() - reserves materials (allocated_qty increases)
@@ -1026,23 +1025,6 @@ async def pass_quality_check(
     # is recorded in complete_print(). QC is just inspection.
     # =========================================================================
 
-    # Update sales order to ready_to_ship
-    # FIXED: Use direct link first, fallback to quote lookup for legacy POs
-    sales_order_updated = False
-    sales_order = None
-    if po.sales_order_id:
-        # Direct link (preferred)
-        sales_order = db.query(SalesOrder).filter(SalesOrder.id == po.sales_order_id).first()
-    elif po.product_id:
-        # Fallback for legacy production orders without direct link
-        quote = db.query(Quote).filter(Quote.product_id == po.product_id).first()
-        if quote:
-            sales_order = db.query(SalesOrder).filter(SalesOrder.quote_id == quote.id).first()
-
-    if sales_order and not shortfall:
-        sales_order.status = "ready_to_ship"
-        sales_order_updated = True
-
     # =========================================================================
     # FINISHED GOODS RECEIPT via TransactionService (atomic + GL entries)
     # This is the correct point for FG receipt (Step 3: QC Pass)
@@ -1082,7 +1064,29 @@ async def pass_quality_check(
             "journal_entry_id": journal_entry.id if journal_entry else None,
         }
 
+    # Serialize sibling completions on their shared sales order after posting inventory.
+    sales_order = None
+    sales_query = db.query(SalesOrder).with_for_update(of=SalesOrder).populate_existing()
+    if po.sales_order_id:
+        sales_order = sales_query.filter(SalesOrder.id == po.sales_order_id).first()
+    elif po.product_id:
+        # Legacy production orders may have only the quote link.
+        quote = db.query(Quote).filter(Quote.product_id == po.product_id).first()
+        if quote:
+            sales_order = sales_query.filter(SalesOrder.quote_id == quote.id).first()
+
+    sales_order_updated = False
+    if sales_order and status_sync_service.production_ready_to_ship(db, sales_order.id, po):
+        sales_order.status = "ready_to_ship"
+        sales_order_updated = True
+
     db.commit()
+
+    message = f"QC passed for {po.code}. {qty_good} units added to FG inventory."
+    if shortfall:
+        message += f" Short by {shortfall} units."
+    elif sales_order_updated:
+        message += " Order ready to ship!"
 
     return {
         "success": True,
@@ -1091,10 +1095,7 @@ async def pass_quality_check(
         "status": po.status,
         "sales_order_status": "ready_to_ship" if sales_order_updated else None,
         "finished_goods_added": finished_goods_added,
-        "message": (
-            f"QC passed for {po.code}. {qty_good} units added to FG inventory."
-            + (f" Short by {shortfall} units." if shortfall else " Order ready to ship!")
-        ),
+        "message": message,
     }
 
 

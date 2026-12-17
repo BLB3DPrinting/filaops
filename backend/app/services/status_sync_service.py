@@ -9,7 +9,7 @@ This module handles automatic status transitions:
 Triggered by production_orders.py when a PO is completed.
 """
 from decimal import Decimal
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.models.sales_order import SalesOrder, SalesOrderLine
@@ -18,11 +18,38 @@ from app.logging_config import get_logger
 
 logger = get_logger(__name__)
 
+COMPLETED_STATUSES = ("complete", "completed", "closed")
+
+
+def production_ready_to_ship(
+    db: Session, sales_order_id: int, current: ProductionOrder
+) -> bool:
+    """Check each linked order under the parent sales order lock.
+
+    The caller may not have flushed the current order yet. An overrun on one
+    order cannot cover another's shortage. Only sales close-short can accept it.
+    """
+    if (
+        current.status not in COMPLETED_STATUSES
+        or current.quantity_completed < current.quantity_ordered
+    ):
+        return False
+
+    blocking_sibling = db.query(ProductionOrder.id).filter(
+        ProductionOrder.sales_order_id == sales_order_id,
+        ProductionOrder.id != current.id,
+        or_(
+            ProductionOrder.status.notin_(COMPLETED_STATUSES),
+            ProductionOrder.quantity_completed < ProductionOrder.quantity_ordered,
+        ),
+    ).first()
+    return blocking_sibling is None
+
 
 def sync_on_production_complete(db: Session, production_order: ProductionOrder) -> bool:
     """
     Called when a production order is completed.
-    Updates parent SalesOrder if ALL production orders for it are done.
+    Updates parent SalesOrder if ALL production orders for it are filled.
     Also updates allocated_quantity on the linked sales order line.
 
     Args:
@@ -37,7 +64,7 @@ def sync_on_production_complete(db: Session, production_order: ProductionOrder) 
 
     sales_order = db.query(SalesOrder).filter(
         SalesOrder.id == production_order.sales_order_id
-    ).first()
+    ).with_for_update(of=SalesOrder).first()
 
     if not sales_order:
         logger.warning(
@@ -60,7 +87,7 @@ def sync_on_production_complete(db: Session, production_order: ProductionOrder) 
                 func.coalesce(func.sum(ProductionOrder.quantity_completed), 0)
             ).filter(
                 ProductionOrder.sales_order_line_id == line.id,
-                ProductionOrder.status.in_(["complete", "completed", "closed"])
+                ProductionOrder.status.in_(COMPLETED_STATUSES)
             ).scalar()
 
             old_allocated = float(line.allocated_quantity or 0)
@@ -74,32 +101,15 @@ def sync_on_production_complete(db: Session, production_order: ProductionOrder) 
                 )
                 updated = True
 
-    # Get all production orders for this sales order
-    all_production_orders = db.query(ProductionOrder).filter(
-        ProductionOrder.sales_order_id == sales_order.id
-    ).all()
-
-    if not all_production_orders:
+    if not production_ready_to_ship(db, sales_order.id, production_order):
         return updated
-
-    # Check if ALL are complete or closed
-    # Note: production orders use "complete" (not "completed")
-    completed_statuses = {"complete", "completed", "closed"}
-    all_complete = all(
-        po.status in completed_statuses for po in all_production_orders
-    )
-
-    if not all_complete:
-        return updated
-
-    # All production orders complete - update sales order
 
     # Update fulfillment_status if pending
     if sales_order.fulfillment_status == "pending":
         sales_order.fulfillment_status = "ready"
         logger.info(
             f"Auto-updated {sales_order.order_number} fulfillment_status to 'ready' "
-            f"(all {len(all_production_orders)} production orders complete)"
+            "(all production orders filled)"
         )
         updated = True
 
@@ -111,7 +121,7 @@ def sync_on_production_complete(db: Session, production_order: ProductionOrder) 
         sales_order.status = "ready_to_ship"
         logger.info(
             f"Auto-updated {sales_order.order_number} status from '{old_status}' to 'ready_to_ship' "
-            f"(all {len(all_production_orders)} production orders complete)"
+            "(all production orders filled)"
         )
         updated = True
 
@@ -144,7 +154,7 @@ def check_sales_order_production_status(db: Session, sales_order_id: int) -> dic
         }
 
     # Note: production orders use "complete" (not "completed")
-    completed = sum(1 for po in production_orders if po.status in ("complete", "completed", "closed"))
+    completed = sum(1 for po in production_orders if po.status in COMPLETED_STATUSES)
     in_progress = sum(1 for po in production_orders if po.status in ("in_progress", "short"))
     pending = sum(1 for po in production_orders if po.status in ("pending", "scheduled", "draft", "released"))
 

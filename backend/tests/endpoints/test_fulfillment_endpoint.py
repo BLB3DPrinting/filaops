@@ -670,6 +670,35 @@ class TestPassQC:
         db.refresh(so)
         assert so.status == "ready_to_ship"
 
+    @pytest.mark.parametrize(
+        "first_good,second_good,ready",
+        [(22, 24, False), (24, 22, False), (0, 24, False), (22, 26, False), (24, 24, True)],
+    )
+    def test_pass_qc_checks_all_linked_orders(
+        self, client, db, make_product, make_production_order, make_sales_order,
+        first_good, second_good, ready,
+    ):
+        """A full receipt must not release an unfinished or short sibling."""
+        product = make_product(item_type="finished_good", standard_cost=Decimal("5.00"))
+        so = make_sales_order(product_id=product.id, quantity=48, status="in_production")
+        orders = [
+            make_production_order(
+                product_id=product.id, sales_order_id=so.id, status="printed",
+                quantity=24, quantity_completed=good, quantity_scrapped=max(0, 24 - good),
+            )
+            for good in (first_good, second_good)
+        ]
+
+        for index, po in enumerate(orders):
+            response = client.post(f"{BASE}/queue/{po.id}/pass-qc")
+            assert response.status_code == 200, response.text
+            data = response.json()
+            released = index == 1 and ready
+            assert data["sales_order_status"] == ("ready_to_ship" if released else None)
+            assert ("ready to ship" in data["message"].lower()) == released
+            db.refresh(so)
+            assert so.status == ("ready_to_ship" if released else "in_production")
+
     def test_pass_qc_wrong_status(
         self, client, db, make_product, make_production_order
     ):
