@@ -215,11 +215,13 @@ def update_po_status(
                     f"Auto-completed inventory receipt for {po.code}: "
                     f"{qty_completed} units of product {po.product_id}"
                 )
-            except Exception as e:
-                logger.error(
-                    f"Failed to process inventory for {po.code}: {e}"
-                )
-                # Don't fail the operation completion - log and continue
+            except Exception as exc:
+                # The caller owns the transaction, which may include several operations.
+                logger.exception("Failed to process inventory for %s", po.code)
+                raise OperationError(
+                    "Inventory posting failed. Production completion could not be saved.",
+                    status_code=500,
+                ) from exc
 
             # === AUTO-SYNC: Update parent sales order status ===
             try:

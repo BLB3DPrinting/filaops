@@ -17,7 +17,7 @@ from decimal import Decimal
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
@@ -130,8 +130,8 @@ class CompleteProductionRequest(BaseModel):
     """Request to complete production with good/bad quantity tracking"""
     actual_time_minutes: Optional[int] = None
     actual_material_grams: Optional[float] = None
-    qty_good: Optional[int] = None  # Good sellable parts produced
-    qty_bad: Optional[int] = None   # Scrapped parts (adhesion loss, defects, etc.)
+    qty_good: Optional[int] = Field(default=None, ge=0)  # Good sellable parts produced
+    qty_bad: Optional[int] = Field(default=None, ge=0)   # Scrapped parts (adhesion loss, defects, etc.)
     qc_notes: Optional[str] = None
 
 
@@ -690,7 +690,13 @@ async def complete_print(
 
     All materials (for good + bad) are consumed since they were physically used.
     """
-    po = db.query(ProductionOrder).filter(ProductionOrder.id == production_order_id).first()
+    po = (
+        db.query(ProductionOrder)
+        .filter(ProductionOrder.id == production_order_id)
+        .with_for_update(of=ProductionOrder)
+        .populate_existing()
+        .first()
+    )
 
     if not po:
         raise HTTPException(status_code=404, detail="Production order not found")
@@ -702,12 +708,18 @@ async def complete_print(
         )
 
     ordered_qty = int(po.quantity)
+    if request.qty_bad and request.qty_good is None:
+        raise HTTPException(status_code=422, detail="Enter the good count when reporting scrap.")
     qty_good = request.qty_good if request.qty_good is not None else ordered_qty
     qty_bad = request.qty_bad if request.qty_bad is not None else 0
     total_produced = qty_good + qty_bad
     overrun_qty = max(0, qty_good - ordered_qty)  # MTS overrun quantity
 
-    # Update production order
+    if total_produced == 0:
+        raise HTTPException(status_code=422, detail="Report at least one good or scrapped part.")
+
+    po.quantity_completed = qty_good
+    po.quantity_scrapped = qty_bad
     po.status = "printed"  # Waiting for final QC/ship
     po.finish_date = datetime.now(timezone.utc)
 
@@ -962,8 +974,7 @@ async def pass_quality_check(
     """
     Mark order as passed QC, receipt finished goods, and mark ready to ship.
 
-    Updates production order to 'completed', receipts FG to inventory,
-    and updates sales order to 'ready_to_ship'.
+    Receive the recorded good units. Keep a short sales order out of the shipping queue.
 
     Flow:
     1. start_production() - reserves materials (allocated_qty increases)
@@ -974,7 +985,13 @@ async def pass_quality_check(
     NOTE: Materials are consumed in complete_print(), NOT here.
     FG receipt happens HERE because parts should only enter inventory after QC.
     """
-    po = db.query(ProductionOrder).filter(ProductionOrder.id == production_order_id).first()
+    po = (
+        db.query(ProductionOrder)
+        .filter(ProductionOrder.id == production_order_id)
+        .with_for_update(of=ProductionOrder)
+        .populate_existing()
+        .first()
+    )
 
     if not po:
         raise HTTPException(status_code=404, detail="Production order not found")
@@ -985,7 +1002,14 @@ async def pass_quality_check(
             detail=f"Cannot pass QC for order with status '{po.status}'"
         )
 
-    # Complete production order
+    # Older printed orders may have counts only in free text. Never infer a receipt.
+    good, scrap = po.quantity_completed, po.quantity_scrapped
+    if (good is None or scrap is None or good < 0 or scrap < 0
+            or good + scrap == 0 or good != int(good) or scrap != int(scrap)):
+        raise HTTPException(status_code=409, detail="Verify the recorded print counts before passing QC.")
+    qty_good = int(good)
+    shortfall = max(0, po.quantity_ordered - qty_good)
+
     po.status = "completed"
     # Don't overwrite finish_date - it was set in complete_print when printing finished
     # po.finish_date should already be set
@@ -1015,7 +1039,7 @@ async def pass_quality_check(
         if quote:
             sales_order = db.query(SalesOrder).filter(SalesOrder.quote_id == quote.id).first()
 
-    if sales_order:
+    if sales_order and not shortfall:
         sales_order.status = "ready_to_ship"
         sales_order_updated = True
 
@@ -1026,9 +1050,6 @@ async def pass_quality_check(
     # Accounting: DR 1220 FG Inventory, CR 1210 WIP
     # =========================================================================
     finished_goods_added = None
-
-    # Get quantity from production order (full ordered quantity passes QC)
-    qty_good = int(po.quantity)
 
     # Determine the product_id and get product for costing
     fg_product_id = po.product_id
@@ -1070,7 +1091,10 @@ async def pass_quality_check(
         "status": po.status,
         "sales_order_status": "ready_to_ship" if sales_order_updated else None,
         "finished_goods_added": finished_goods_added,
-        "message": f"QC passed for {po.code}. {qty_good} units added to FG inventory. Order ready to ship!",
+        "message": (
+            f"QC passed for {po.code}. {qty_good} units added to FG inventory."
+            + (f" Short by {shortfall} units." if shortfall else " Order ready to ship!")
+        ),
     }
 
 
