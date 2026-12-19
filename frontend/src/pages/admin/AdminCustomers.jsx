@@ -3,6 +3,7 @@ import { useFormatCurrency } from "../../hooks/useFormatCurrency";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { useCRUD } from "../../hooks/useCRUD";
+import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
 import { useToast } from "../../components/Toast";
 import StatCard from "../../components/StatCard";
 import EmptyState from "../../components/EmptyState";
@@ -24,6 +25,7 @@ export default function AdminCustomers() {
     fetchAll: fetchCustomers,
     refresh,
   } = useCRUD("/api/v1/admin/customers", {
+    immediate: false,
     extractKey: null,
     defaultParams: { limit: "200" },
   });
@@ -56,12 +58,24 @@ export default function AdminCustomers() {
     }
   }, [searchParams, setSearchParams]);
 
-  // Re-fetch when status filter changes (initial load handled by useCRUD immediate:true)
+  const [refreshContext, setRefreshContext] = useState("");
+
+  const changeStatus = (status, search = filters.search) => {
+    setRefreshContext("");
+    setFilters({ search, status });
+  };
+
   useEffect(() => {
-    if (filters.status !== "all") {
-      fetchCustomers({ status: filters.status }).catch(() => {});
-    }
-  }, [filters.status]);
+    const params = filters.status === "all"
+      ? { include_inactive: true }
+      : { status: filters.status };
+    fetchCustomers(params).catch(() => {}); // useCRUD displays the read error below.
+  }, [fetchCustomers, filters.status]);
+
+  const reloadCustomers = (context = "") => {
+    setRefreshContext(context);
+    return refresh().catch(() => {}); // A failed read must not retry the write.
+  };
 
   const filteredCustomers = customers.filter((customer) => {
     if (!filters.search) return true;
@@ -122,9 +136,9 @@ export default function AdminCustomers() {
       toast.success(editingCustomer ? "Customer updated" : "Customer created");
       setShowCustomerModal(false);
       setEditingCustomer(null);
-      refresh();
+      return reloadCustomers("Customer saved.");
     } catch (err) {
-      toast.error(err.message);
+      toast.error(messageFromErrorBody(err?.payload) || messageForCaughtError(err));
     }
   };
 
@@ -182,7 +196,7 @@ export default function AdminCustomers() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
+      {!loading && !error && <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
         <StatCard variant="simple" title="Total Customers" value={stats.total} color="neutral" />
         <StatCard variant="simple" title="Active" value={stats.active} color="success" />
         <StatCard variant="simple" title="With Orders" value={stats.withOrders} color="secondary" />
@@ -204,7 +218,7 @@ export default function AdminCustomers() {
           value={formatCurrency(stats.outstanding)}
           color="warning"
         />
-      </div>
+      </div>}
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-4 bg-gray-900 border border-gray-800 rounded-xl p-4">
@@ -219,7 +233,7 @@ export default function AdminCustomers() {
         </div>
         <select
           value={filters.status}
-          onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+          onChange={(e) => changeStatus(e.target.value)}
           className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white"
         >
           <option value="all">All Status</option>
@@ -233,8 +247,11 @@ export default function AdminCustomers() {
 
       {/* Error */}
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 text-red-400">
-          {error}
+        <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 text-red-400">
+          {refreshContext} Could not load customers. {error}
+          <button type="button" className="ml-3 underline" onClick={() => reloadCustomers()}>
+            Retry
+          </button>
         </div>
       )}
 
@@ -246,7 +263,7 @@ export default function AdminCustomers() {
       )}
 
       {/* Customers Table */}
-      {!loading && (
+      {!loading && !error && (
         <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
           <table className="w-full min-w-[640px]">
@@ -349,7 +366,7 @@ export default function AdminCustomers() {
               {filteredCustomers.length === 0 && (
                 <tr>
                   <td colSpan={11} className="py-4">
-                    {customers.length === 0 ? (
+                    {customers.length === 0 && filters.status === "all" && !filters.search ? (
                       <EmptyState
                         icon="customers"
                         title="No customers yet"
@@ -361,7 +378,7 @@ export default function AdminCustomers() {
                       <EmptyState
                         icon="filter"
                         title="No customers match your filters"
-                        onClearFilters={() => setFilters({ search: "", status: "all" })}
+                        onClearFilters={() => changeStatus("all", "")}
                       />
                     )}
                   </td>
@@ -403,7 +420,7 @@ export default function AdminCustomers() {
           onClose={() => setShowImportModal(false)}
           onImportComplete={() => {
             setShowImportModal(false);
-            refresh();
+            return reloadCustomers("Import complete.");
           }}
         />
       )}
