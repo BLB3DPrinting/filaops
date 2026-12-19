@@ -30,6 +30,11 @@ export function useInventoryTransactions() {
     },
     page,
     setPage,
+    reloadFirstPage() {
+      setPage(1);
+      // Trigger a read even if navigation already returned to page one during the save.
+      setFilterValues(current => ({ ...current }));
+    },
     hasNext: items.length > PAGE_SIZE,
     transactions: items.slice(0, PAGE_SIZE),
     loading,

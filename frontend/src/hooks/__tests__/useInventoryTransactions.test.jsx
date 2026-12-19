@@ -30,6 +30,21 @@ it("ignores stale failures and keeps loading until the newest request settles", 
   expect(result.current.loading).toBe(false);
 });
 
+it("reloads the current filters when a page-two save finishes back on page one", async () => {
+  api.get.mockResolvedValueOnce([1]).mockResolvedValueOnce([2])
+    .mockResolvedValueOnce([3]).mockResolvedValueOnce([4]);
+  const { result } = renderHook(() => useInventoryTransactions());
+  await waitFor(() => expect(result.current.transactions).toEqual([1]));
+  act(() => result.current.setPage(2));
+  await waitFor(() => expect(result.current.transactions).toEqual([2]));
+  const onSaved = result.current.reloadFirstPage;
+  act(() => result.current.setFilters({ product_id: "7" }));
+  await waitFor(() => expect(result.current.transactions).toEqual([3]));
+  act(() => onSaved());
+  await waitFor(() => expect(result.current.transactions).toEqual([4]));
+  expect(api.get).toHaveBeenLastCalledWith("/api/v1/admin/inventory/transactions?product_id=7&limit=101&offset=0");
+});
+
 it("keeps the latest rows when a previous page arrives late", async () => {
   const old = Promise.withResolvers();
   api.get.mockReturnValueOnce(old.promise).mockResolvedValueOnce([2]);

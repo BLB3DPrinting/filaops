@@ -782,7 +782,8 @@ export default function AdminInventoryTransactions() {
   const api = useApi();
   const formatCurrency = useFormatCurrency();
   const {
-    transactions, filters, setFilters, loading, error: listError, retry, page, setPage, hasNext,
+    transactions, filters, setFilters, loading, error: listError, retry, reloadFirstPage,
+    page, setPage, hasNext,
   } = useInventoryTransactions();
   const [products, setProducts] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -859,8 +860,7 @@ export default function AdminInventoryTransactions() {
         reason_code: "",
       });
       setShowForm(false);
-      if (page === 1) retry();
-      else setPage(1);
+      reloadFirstPage();
     } catch (err) {
       setError(messageFromErrorBody(err?.payload) || messageForCaughtError(err));
     }
