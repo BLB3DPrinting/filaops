@@ -10,6 +10,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
+import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
 import { useToast } from "../../components/Toast";
 import { API_URL } from "../../config/api";
 import RecordPaymentModal from "../../components/payments/RecordPaymentModal";
@@ -383,12 +384,17 @@ export default function OrderDetail() {
         }
       }
     } catch (err) {
-      setError(err.message || "Failed to fetch order");
+      setError(messageFromErrorBody(err?.payload) || messageForCaughtError(err, "Failed to fetch order"));
       throw err;
     } finally {
       setLoading(false);
     }
   };
+
+  // Loading unmounts the line editor, so the page owns recovery after a write.
+  const refreshAfterLineChange = () => fetchOrder().catch(() => {
+    setError(detail => `Line change saved. Could not refresh the order. ${detail}`);
+  });
 
   const fetchProductionOrders = async () => {
     if (!orderId) return;
@@ -778,7 +784,14 @@ export default function OrderDetail() {
   if (error || !order) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="text-[var(--status-red)]">Error: {error || "Order not found"}</div>
+        <div role="alert" className="text-[var(--status-red)]">
+          {error || "Order not found"}
+          {error && (
+            <button type="button" className="ml-3 underline" onClick={() => fetchOrder().catch(() => {})}>
+              Retry
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -1070,7 +1083,7 @@ export default function OrderDetail() {
         <OrderLineItemsTable
           order={order}
           orderId={orderId}
-          onOrderUpdated={fetchOrder}
+          onOrderUpdated={refreshAfterLineChange}
         />
       )}
 

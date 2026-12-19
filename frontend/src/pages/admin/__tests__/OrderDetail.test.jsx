@@ -25,6 +25,8 @@ const { mocks } = vi.hoisted(() => {
   mocks.api = {
     get: mocks.get,
     post: mocks.post,
+    patch: vi.fn(),
+    del: vi.fn(),
   }
   mocks.toast = {
     error: mocks.toastError,
@@ -182,6 +184,8 @@ function renderOrderDetail() {
 beforeEach(() => {
   mocks.get.mockReset()
   mocks.post.mockReset()
+  mocks.api.patch.mockReset()
+  mocks.api.del.mockReset()
   mocks.toastError.mockReset()
   mocks.toastSuccess.mockReset()
   mocks.navigate.mockReset()
@@ -190,6 +194,42 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // Workflow gating tests
 // ---------------------------------------------------------------------------
+
+describe('Order line refresh recovery', () => {
+  it.each(['patch', 'del'])('retries only the read after a successful %s', async (method) => {
+    const order = makeOrder()
+    order.lines.push({ ...order.lines[0], id: 102, product_name: 'Second widget' })
+    setupApiMocks({ order })
+    renderOrderDetail()
+    const [edit] = await screen.findAllByTitle('Edit line')
+    mocks.api[method].mockResolvedValueOnce({})
+    mocks.get.mockRejectedValueOnce(new Error('Offline'))
+      .mockRejectedValueOnce(new Error('Still offline'))
+
+    if (method === 'patch') {
+      fireEvent.click(edit)
+      fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: 'Correction' } })
+      fireEvent.click(screen.getByTitle('Save'))
+    } else {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      try {
+        fireEvent.click(screen.getAllByTitle('Remove line')[0])
+      } finally {
+        confirm.mockRestore()
+      }
+    }
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Line change saved.*Offline/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByText(/Still offline/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findAllByTitle('Edit line')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(mocks.api[method]).toHaveBeenCalledTimes(1)
+    expect(mocks.get.mock.calls.filter(([url]) => url === '/api/v1/sales-orders/1001')).toHaveLength(4)
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+})
 
 describe('OrderDetail — workflow gating (PR-8 / issue #680 item 3)', () => {
   it('shows Create Work Orders button when status is confirmed, billing satisfied, no WOs exist', async () => {
