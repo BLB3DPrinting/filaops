@@ -196,6 +196,15 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('Order line refresh recovery', () => {
+  it('does not claim a line was saved on an initial read failure', async () => {
+    setupApiMocks({ order: makeOrder() })
+    mocks.get.mockRejectedValueOnce(new Error('Offline'))
+    renderOrderDetail()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Offline/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByTitle('Edit line')
+  })
+
   it.each(['patch', 'del'])('retries only the read after a successful %s', async (method) => {
     const order = makeOrder()
     order.lines.push({ ...order.lines[0], id: 102, product_name: 'Second widget' })
@@ -221,7 +230,7 @@ describe('Order line refresh recovery', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Line change saved.*Offline/)
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    await screen.findByText(/Still offline/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Line change saved.*Still offline/)
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await screen.findAllByTitle('Edit line')
     expect(screen.queryByRole('alert')).toBeNull()

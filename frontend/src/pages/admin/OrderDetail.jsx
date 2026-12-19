@@ -126,6 +126,7 @@ export default function OrderDetail() {
     !hasShipmentEvidence();
 
   const [error, setError] = useState(null);
+  const [savedLineOrderId, setSavedLineOrderId] = useState(null);
   const [exploding, setExploding] = useState(false);
   const [paymentSummary, setPaymentSummary] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -360,6 +361,7 @@ export default function OrderDetail() {
     try {
       const data = await api.get(`/api/v1/sales-orders/${orderId}`);
       setOrder(data);
+      setSavedLineOrderId(null);
 
       // Explode BOM for material requirements
       if (
@@ -392,9 +394,11 @@ export default function OrderDetail() {
   };
 
   // Loading unmounts the line editor, so the page owns recovery after a write.
-  const refreshAfterLineChange = () => fetchOrder().catch(() => {
-    setError(detail => `Line change saved. Could not refresh the order. ${detail}`);
-  });
+  const retryOrderRead = () => fetchOrder().catch(() => {}); // fetchOrder sets the page error.
+  const refreshAfterLineChange = () => {
+    setSavedLineOrderId(orderId);
+    return retryOrderRead();
+  };
 
   const fetchProductionOrders = async () => {
     if (!orderId) return;
@@ -785,9 +789,10 @@ export default function OrderDetail() {
     return (
       <div className="flex items-center justify-center h-screen">
         <div role="alert" className="text-[var(--status-red)]">
+          {savedLineOrderId === orderId && "Line change saved. Could not refresh the order. "}
           {error || "Order not found"}
           {error && (
-            <button type="button" className="ml-3 underline" onClick={() => fetchOrder().catch(() => {})}>
+            <button type="button" className="ml-3 underline" onClick={retryOrderRead}>
               Retry
             </button>
           )}
