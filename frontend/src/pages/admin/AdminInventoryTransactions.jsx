@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useInventoryTransactions } from "../../hooks/useInventoryTransactions";
+import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
 import { useApi } from "../../hooks/useApi";
 import { useFormatCurrency } from "../../hooks/useFormatCurrency";
 import ReservationReconciliationReport from "./ReservationReconciliationReport";
@@ -779,11 +781,13 @@ function ReconciliationReport() {
 export default function AdminInventoryTransactions() {
   const api = useApi();
   const formatCurrency = useFormatCurrency();
-  const [transactions, setTransactions] = useState([]);
+  const {
+    transactions, filters, setFilters, loading, error: listError, retry, reloadFirstPage,
+    page, setPage, hasNext,
+  } = useInventoryTransactions();
   const [products, setProducts] = useState([]);
   const [locations, setLocations] = useState([]);
   const [adjustmentReasons, setAdjustmentReasons] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({
@@ -800,64 +804,22 @@ export default function AdminInventoryTransactions() {
     to_location_id: "",
     reason_code: "",
   });
-  const [filters, setFilters] = useState({
-    product_id: "",
-    transaction_type: "",
-    location_id: "",
-  });
-
+  // Dropdown lookups are independent of transaction filters and pagination.
   useEffect(() => {
-    fetchTransactions();
-    fetchProducts();
-    fetchLocations();
-  }, [filters]);
-
-  // Fetch adjustment reasons for dropdown
-  useEffect(() => {
+    api.get("/api/v1/items?limit=2000")
+      .then(data => setProducts(data.items || []))
+      .catch(() => {});
+    api.get("/api/v1/admin/inventory/transactions/locations")
+      .then(setLocations)
+      .catch(() => {});
     api.get("/api/v1/admin/inventory/transactions/adjustment-reasons")
-      .then(data => setAdjustmentReasons(data))
-      .catch(() => {}); // Non-critical, will fallback to empty dropdown
-  }, []);
-
-  const fetchTransactions = async () => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams();
-      if (filters.product_id) params.append("product_id", filters.product_id);
-      if (filters.transaction_type)
-        params.append("transaction_type", filters.transaction_type);
-      if (filters.location_id)
-        params.append("location_id", filters.location_id);
-
-      const data = await api.get(`/api/v1/admin/inventory/transactions?${params.toString()}`);
-      setTransactions(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchProducts = async () => {
-    try {
-      const data = await api.get(`/api/v1/items?limit=2000`);
-      setProducts(data.items || []);
-    } catch {
-      // Non-critical: Products fetch failure - dropdown will be empty but page still works
-    }
-  };
-
-  const fetchLocations = async () => {
-    try {
-      const data = await api.get(`/api/v1/admin/inventory/transactions/locations`);
-      setLocations(data);
-    } catch {
-      // Locations fetch failure is non-critical - location selector will be empty
-    }
-  };
+      .then(setAdjustmentReasons)
+      .catch(() => {});
+  }, [api]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError(null);
 
     try {
       const payload = {
@@ -898,9 +860,9 @@ export default function AdminInventoryTransactions() {
         reason_code: "",
       });
       setShowForm(false);
-      fetchTransactions();
+      reloadFirstPage();
     } catch (err) {
-      setError(err.message);
+      setError(messageFromErrorBody(err?.payload) || messageForCaughtError(err));
     }
   };
 
@@ -915,14 +877,6 @@ export default function AdminInventoryTransactions() {
     };
     return colors[type] || "bg-gray-500/20 text-gray-400";
   };
-
-  if (loading && transactions.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -1324,7 +1278,22 @@ export default function AdminInventoryTransactions() {
               </tr>
             </thead>
             <tbody>
-              {transactions.length > 0 ? (
+              {loading || listError ? (
+                <tr>
+                  <td colSpan={11} className="py-8 text-center text-gray-400">
+                    {loading ? (
+                      <span role="status">Loading transactions…</span>
+                    ) : (
+                      <div role="alert">
+                        Could not load transactions. {listError}{" "}
+                        <button type="button" className="text-blue-400 underline" onClick={retry}>
+                          Retry
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ) : transactions.length > 0 ? (
                 transactions.map((txn) => (
                   <tr
                     key={txn.id}
@@ -1404,6 +1373,17 @@ export default function AdminInventoryTransactions() {
             </tbody>
           </table>
         </div>
+        <nav aria-label="Transaction pages" className="flex items-center justify-end gap-4 p-4 text-sm text-gray-300">
+          <button type="button" disabled={loading || page === 1}
+            className="text-blue-400 disabled:text-gray-600" onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          <span>Page {page}</span>
+          <button type="button" disabled={loading || !!listError || !hasNext}
+            className="text-blue-400 disabled:text-gray-600" onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        </nav>
       </div>
     </div>
   );

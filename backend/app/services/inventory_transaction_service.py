@@ -150,7 +150,12 @@ def list_transactions(
     if reference_id:
         query = query.filter(InventoryTransaction.reference_id == reference_id)
 
-    transactions = query.order_by(desc(InventoryTransaction.created_at)).offset(offset).limit(limit).all()
+    transactions = (
+        query.order_by(desc(InventoryTransaction.created_at), desc(InventoryTransaction.id))
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
     result = []
     for txn in transactions:
