@@ -7,7 +7,7 @@
  * - Capacity requirements (routing explosion)
  * - Action buttons (Create WO, Create PO, Schedule)
  */
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
@@ -127,7 +127,17 @@ export default function OrderDetail() {
 
   const [error, setError] = useState(null);
   const [savedLineOrderId, setSavedLineOrderId] = useState(null);
-  const orderRead = useRef(0);
+  const orderRead = useRef(null);
+  const activeOrderId = useRef(null);
+
+  // Invalidate in-flight reads and late save callbacks as soon as the route changes.
+  useLayoutEffect(() => {
+    activeOrderId.current = orderId;
+    return () => {
+      activeOrderId.current = null;
+      orderRead.current = null;
+    };
+  }, [orderId]);
   const [exploding, setExploding] = useState(false);
   const [paymentSummary, setPaymentSummary] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -356,7 +366,9 @@ export default function OrderDetail() {
   };
 
   const fetchOrder = async () => {
-    const request = ++orderRead.current;
+    if (activeOrderId.current !== orderId) return;
+    const request = Symbol();
+    orderRead.current = request;
     setLoading(true);
     setError(null);
 
@@ -401,6 +413,7 @@ export default function OrderDetail() {
   // Loading unmounts the line editor, so the page owns recovery after a write.
   const retryOrderRead = () => fetchOrder().catch(() => {}); // fetchOrder sets the page error.
   const refreshAfterLineChange = () => {
+    if (activeOrderId.current !== orderId) return;
     setSavedLineOrderId(orderId);
     return retryOrderRead();
   };

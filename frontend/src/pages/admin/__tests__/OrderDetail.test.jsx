@@ -10,7 +10,7 @@
  * - Action surface is singular: state-changing buttons appear in workflow card
  */
 import { act, render, screen, fireEvent } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const { mocks } = vi.hoisted(() => {
@@ -196,6 +196,32 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('Order line refresh recovery', () => {
+  it('does not reload the previous order when a save finishes after navigation', async () => {
+    setupApiMocks({ order: makeOrder() })
+    const save = Promise.withResolvers()
+    const next = Promise.withResolvers()
+    mocks.api.patch.mockReturnValueOnce(save.promise)
+    const otherReads = mocks.get.getMockImplementation()
+    mocks.get.mockImplementation(path => path === '/api/v1/sales-orders/1002' ? next.promise : otherReads(path))
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/1001']}>
+        <Link to="/admin/orders/1002">Next order</Link>
+        <Routes>
+          <Route path="/admin/orders/:orderId" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByTitle('Edit line'))
+    fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: 'Correction' } })
+    fireEvent.click(screen.getByTitle('Save'))
+    fireEvent.click(screen.getByText('Next order'))
+    expect(mocks.get).toHaveBeenCalledWith('/api/v1/sales-orders/1002')
+    await act(async () => save.resolve({}))
+    expect(mocks.get.mock.calls.filter(([url]) => url === '/api/v1/sales-orders/1001')).toHaveLength(1)
+    await act(async () => next.resolve(makeOrder({ id: 1002, order_number: 'SO-2026-002' })))
+    expect(screen.getAllByText(/SO-2026-002/).length).toBeGreaterThan(0)
+  })
+
   it('ignores a header refresh that started before the line was saved', async () => {
     const order = makeOrder()
     setupApiMocks({ order })
