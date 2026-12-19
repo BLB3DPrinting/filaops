@@ -15,6 +15,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Implemented latest-request guards, filtered retries and 100-row pages with one extra row to detect Next. Transaction ID breaks timestamp ties.
 - [Verification] All 52 Inventory API tests, 33 stories and 1,023 frontend unit tests passed. See `docs/reports/2026-12-19-item1.md` for full pytest results and environment-specific reruns.
 
+### Item #2 — Customers status filters and refresh recovery
+
+- [x] [Status] Resolved on `fix/item2-customer-list-recovery`. Next Customers finding from the frontend audit after Item #1.
+- [Verified Bugs] Resetting to All left the previous subset visible. A failed list request after a successful save produced an unhandled rejection.
+- [UI/Backend Contract Mismatches] Omitting status defaults to active customers. All Status requires `include_inactive=true`.
+- [Recommended Fix] Implemented explicit status queries, clearable empty filters and read-only retry after save or import. Stale rows and totals stay hidden on failure.
+- [Verification] 85 customer API tests, 33 Storybook tests and 1,026 frontend unit tests passed, including two new regression tests.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture
