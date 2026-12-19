@@ -29,7 +29,7 @@ Branch: `codex/codebase-analysis`
 - [Verified Bugs] After an edit or removal succeeded, a failed order reload produced an unhandled rejection and left the page without a retry.
 - [UI/Backend Contract Mismatches] PATCH or DELETE can succeed independently of the following GET. Loading unmounts the line editor.
 - [Recommended Fix] Order Detail now confirms that the change was saved, shows the read error and offers a retry that only reloads the order.
-- [Verification] Both regression cases failed before the fix. All 16 order line service tests, 33 Storybook tests and 1,029 frontend unit tests passed afterward.
+- [Verification] The edit and removal cases failed before the fix. All 16 order line service tests, 33 Storybook tests and 1,030 frontend unit tests passed afterward.
 
 ### Analysis phases
 

@@ -7,7 +7,7 @@
  * - Capacity requirements (routing explosion)
  * - Action buttons (Create WO, Create PO, Schedule)
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
@@ -127,6 +127,7 @@ export default function OrderDetail() {
 
   const [error, setError] = useState(null);
   const [savedLineOrderId, setSavedLineOrderId] = useState(null);
+  const orderRead = useRef(0);
   const [exploding, setExploding] = useState(false);
   const [paymentSummary, setPaymentSummary] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -355,11 +356,13 @@ export default function OrderDetail() {
   };
 
   const fetchOrder = async () => {
+    const request = ++orderRead.current;
     setLoading(true);
     setError(null);
 
     try {
       const data = await api.get(`/api/v1/sales-orders/${orderId}`);
+      if (request !== orderRead.current) return;
       setOrder(data);
       setSavedLineOrderId(null);
 
@@ -386,10 +389,12 @@ export default function OrderDetail() {
         }
       }
     } catch (err) {
-      setError(messageFromErrorBody(err?.payload) || messageForCaughtError(err, "Failed to fetch order"));
+      if (request === orderRead.current) {
+        setError(messageFromErrorBody(err?.payload) || messageForCaughtError(err, "Failed to fetch order"));
+      }
       throw err;
     } finally {
-      setLoading(false);
+      if (request === orderRead.current) setLoading(false);
     }
   };
 
@@ -528,17 +533,19 @@ export default function OrderDetail() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
+    const orderPromise = fetchOrder();
+    const request = orderRead.current;
     try {
       await Promise.all([
-        fetchOrder(),
+        orderPromise,
         fetchProductionOrders(),
         fetchPaymentData(),
         fetchOrderInvoice(),
         fetchCanShip(),
       ]);
-      toast.success("Data refreshed");
+      if (request === orderRead.current) toast.success("Data refreshed");
     } catch {
-      toast.error("Failed to refresh");
+      if (request === orderRead.current) toast.error("Failed to refresh");
     } finally {
       setRefreshing(false);
     }

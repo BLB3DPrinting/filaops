@@ -9,7 +9,7 @@
  * - closed_short renders correctly depending on production completion
  * - Action surface is singular: state-changing buttons appear in workflow card
  */
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
@@ -196,6 +196,30 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('Order line refresh recovery', () => {
+  it('ignores a header refresh that started before the line was saved', async () => {
+    const order = makeOrder()
+    setupApiMocks({ order })
+    const save = Promise.withResolvers()
+    const header = Promise.withResolvers()
+    const reload = Promise.withResolvers()
+    mocks.api.patch.mockReturnValueOnce(save.promise)
+    renderOrderDetail()
+    fireEvent.click(await screen.findByTitle('Edit line'))
+    fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: 'Correction' } })
+    fireEvent.click(screen.getByTitle('Save'))
+    const otherReads = mocks.get.getMockImplementation()
+    const reads = vi.fn().mockReturnValueOnce(header.promise).mockReturnValueOnce(reload.promise)
+    mocks.get.mockImplementation(path => path === '/api/v1/sales-orders/1001' ? reads() : otherReads(path))
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
+    await act(async () => save.resolve({}))
+    expect(reads).toHaveBeenCalledTimes(2)
+    await act(async () => header.resolve(order))
+    expect(screen.getByText('Loading order...')).toBeInTheDocument()
+    expect(mocks.toastSuccess).not.toHaveBeenCalledWith('Data refreshed')
+    await act(async () => reload.reject(new Error('Offline')))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Line change saved.*Offline/)
+  })
+
   it('does not claim a line was saved on an initial read failure', async () => {
     setupApiMocks({ order: makeOrder() })
     mocks.get.mockRejectedValueOnce(new Error('Offline'))
