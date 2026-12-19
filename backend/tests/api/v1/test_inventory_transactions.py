@@ -443,6 +443,21 @@ class TestValidation:
 class TestListTransactions:
     """Listing and filtering inventory transactions."""
 
+    def test_pages_break_timestamp_ties_by_descending_id(self, client, db, finished_good):
+        from app.models.inventory import InventoryTransaction
+
+        ids = [_create_receipt(client, finished_good.id, 1)["id"] for _ in range(3)]
+        rows = db.query(InventoryTransaction).filter(InventoryTransaction.id.in_(ids))
+        rows.update({"created_at": rows.first().created_at})
+        db.flush()
+
+        params = {"product_id": finished_good.id, "limit": 2}
+        first = client.get(BASE_URL, params=params)
+        second = client.get(BASE_URL, params={**params, "offset": 2})
+        assert first.status_code == second.status_code == 200
+        assert [row["id"] for row in first.json()] == ids[:0:-1]
+        assert [row["id"] for row in second.json()] == ids[:1]
+
     def test_list_returns_200(self, client):
         resp = client.get(BASE_URL)
         assert resp.status_code == 200

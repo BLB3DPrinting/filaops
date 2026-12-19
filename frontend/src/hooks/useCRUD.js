@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useApi } from "./useApi";
+import { messageFromErrorBody, messageForCaughtError } from "../lib/responseError";
 
 /**
  * Generic CRUD hook for admin pages.
@@ -22,6 +23,8 @@ export function useCRUD(endpoint, options = {}) {
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
   const didFetchRef = useRef(false);
+  const requestRef = useRef(0);
+  const lastParamsRef = useRef();
 
   // Keep latest values in refs so fetchAll closure doesn't go stale
   // but also doesn't cause re-creation on every render.
@@ -36,6 +39,9 @@ export function useCRUD(endpoint, options = {}) {
   }, []);
 
   const fetchAll = useCallback(async (params) => {
+    const request = ++requestRef.current;
+    const isCurrent = () => mountedRef.current && request === requestRef.current;
+    lastParamsRef.current = params;
     setLoading(true);
     setError(null);
     try {
@@ -44,7 +50,7 @@ export function useCRUD(endpoint, options = {}) {
         ? "?" + new URLSearchParams(merged).toString()
         : "";
       const data = await api.get(`${endpoint}${qs}`);
-      if (!mountedRef.current) return data;
+      if (!isCurrent()) return data;
 
       const key = extractKeyRef.current;
       let result;
@@ -58,10 +64,12 @@ export function useCRUD(endpoint, options = {}) {
       setItems(result);
       return data; // return full response for pagination meta etc.
     } catch (err) {
-      if (mountedRef.current) setError(err.message || "Failed to fetch");
+      if (isCurrent()) {
+        setError(messageFromErrorBody(err?.payload) || messageForCaughtError(err, "Failed to fetch"));
+      }
       throw err;
     } finally {
-      if (mountedRef.current) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [api, endpoint]);
 
@@ -82,7 +90,7 @@ export function useCRUD(endpoint, options = {}) {
   }, [api, endpoint]);
 
   // Convenience: refetch with last params
-  const refresh = useCallback(() => fetchAll(), [fetchAll]);
+  const refresh = useCallback(() => fetchAll(lastParamsRef.current), [fetchAll]);
 
   // Initial fetch — fires once on mount, not on every fetchAll identity change.
   useEffect(() => {

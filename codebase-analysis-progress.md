@@ -7,6 +7,16 @@ Branch: `codex/codebase-analysis`
 
 ## Status
 
+### Item #1 — useCRUD and Inventory Transactions pagination
+
+- [x] [Status] Resolved on `fix/item1-inventory-pagination`. The owner’s example defines this item.
+- [Verified Bugs] Overlapping reads could overwrite newer rows, errors or loading state. Refresh lost explicit filters. The table only displayed the first 100 transactions.
+- [UI/Backend Contract Mismatches] The list endpoint accepts limit and offset and returns an array without a total. Equal timestamps lacked a stable order.
+- [Recommended Fix] Implemented latest-request guards, filtered retries and 100-row pages with one extra row to detect Next. Transaction ID breaks timestamp ties.
+- [Verification] All 52 Inventory API tests, 33 stories and 1,023 frontend unit tests passed. See `docs/reports/2026-12-19-item1.md` for full pytest results and environment-specific reruns.
+
+### Analysis phases
+
 - [x] Phase 1: Discovery & Architecture
 - [x] Phase 2: Component Analysis
 - [x] Phase 3: Documentation & Recommendations
