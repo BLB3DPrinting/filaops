@@ -42,6 +42,39 @@ describe("order line validation", () => {
     return screen.getAllByRole("spinbutton");
   }
 
+  it("keeps draft changes local on a 100-line order", () => {
+    const reads = new Set();
+    const lines = Array.from({ length: 100 }, (_, id) => ({
+      ...baseOrder.lines[0],
+      id: id + 1,
+      get product_name() {
+        reads.add(id);
+        return `Product ${id}`;
+      },
+    }));
+    renderTable({ ...baseOrder, status: "confirmed", lines });
+    fireEvent.click(screen.getAllByTitle("Edit line")[0]);
+    expect(reads.size).toBe(100);
+    reads.clear();
+    fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: "Correction" } });
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Unit price"), { target: { value: "1.25" } });
+    expect(reads.size).toBe(0);
+    expect(screen.getByTitle("Save")).toBeEnabled();
+  });
+
+  it("places the required reason and Save beside the selected line and resets on switch", () => {
+    startEdit();
+    const row = screen.getByText("Custom Trophy").closest("tr").nextElementSibling;
+    expect(within(row).getByPlaceholderText(/Reason for change/)).toHaveValue("Correction");
+    expect(within(row).getByTitle("Save")).toBeEnabled();
+    fireEvent.click(screen.getByTitle("Edit line"));
+    expect(screen.getByPlaceholderText(/Reason for change/)).toHaveValue("");
+    expect(screen.getByTitle("Save")).toBeDisabled();
+    fireEvent.click(screen.getByTitle("Cancel"));
+    expect(screen.queryByPlaceholderText(/Reason for change/)).toBeNull();
+  });
+
   it("blocks zero quantity and negative price while allowing a free line", () => {
     const [qty, price] = startEdit();
     fireEvent.change(qty, { target: { value: "0" } });
