@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { useToast } from "../../components/Toast";
 import { useFormatCurrency } from "../../hooks/useFormatCurrency";
+import { SimplePaginationControls } from "../../components/PaginationControls";
 import StatCard from "../../components/StatCard";
 import EmptyState from "../../components/EmptyState";
 import { API_URL } from "../../config/api";
@@ -31,6 +32,44 @@ const STATUS_STYLES = {
 const getInvoiceBalanceDue = (invoice) =>
   invoice?.balance_due ?? invoice?.amount_due ?? 0;
 
+const PAGE_SIZE = 50;
+
+function InvoiceSearch() {
+  const [params, setParams] = useSearchParams();
+  const query = params.get("search") || "";
+  const [draft, setDraft] = useState(query);
+  const [previousQuery, setPreviousQuery] = useState(query);
+
+  // Back/forward navigation and Clear filters also change the URL.
+  if (query !== previousQuery) {
+    setPreviousQuery(query);
+    setDraft(query);
+  }
+
+  useEffect(() => {
+    if (draft === query) return;
+    const timer = setTimeout(() => {
+      const next = new URLSearchParams(params);
+      if (draft) next.set("search", draft);
+      else next.delete("search");
+      next.delete("page");
+      setParams(next, { replace: true });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [draft, query, params, setParams]);
+
+  return (
+    <input
+      type="search"
+      aria-label="Search invoices"
+      placeholder="Search by invoice #, customer, or order #..."
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white placeholder-gray-500"
+    />
+  );
+}
+
 export default function AdminInvoices() {
   const api = useApi();
   const toast = useToast();
@@ -42,6 +81,11 @@ export default function AdminInvoices() {
   const searchQuery = searchParams.get("search") || "";
   const invoiceIdParam = searchParams.get("invoice") || "";
 
+  const pageParam = Number(searchParams.get("page"));
+  const page = Number.isInteger(pageParam) && pageParam > 0 && Number.isSafeInteger(pageParam * PAGE_SIZE)
+    ? pageParam : 1;
+  const [refresh, setRefresh] = useState(0);
+  const refreshInvoices = () => setRefresh((value) => value + 1);
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -60,22 +104,35 @@ export default function AdminInvoices() {
   // Send invoice state
   const [sendingInvoice, setSendingInvoice] = useState(false);
 
-  const fetchInvoices = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set("limit", "200");
-      if (statusFilter) {
-        params.set("status", statusFilter);
+  // The list endpoint returns an array without a total. Request one extra
+  // invoice to tell whether another page exists.
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE + 1),
+      offset: String((page - 1) * PAGE_SIZE),
+    });
+    if (statusFilter) params.set("status", statusFilter);
+    if (searchQuery) params.set("search", searchQuery);
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await api.get(`/api/v1/invoices?${params}`);
+        if (!cancelled) setInvoices(data?.items ?? data ?? []);
+      } catch (err) {
+        if (!cancelled) setError(err.message || "Failed to load invoices");
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      const data = await api.get(`/api/v1/invoices?${params}`);
-      setInvoices(data.items || data || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
     }
-  };
+
+    void Promise.resolve().then(() => {
+      if (!cancelled) load();
+    });
+    return () => { cancelled = true; };
+  }, [api, page, statusFilter, searchQuery, refresh]);
 
   const fetchSummary = async () => {
     try {
@@ -88,11 +145,10 @@ export default function AdminInvoices() {
 
   useEffect(() => {
     void Promise.resolve().then(() => {
-      fetchInvoices();
       fetchSummary();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, []);
 
   const handleViewInvoice = async (invoice) => {
     setDetailLoading(true);
@@ -134,7 +190,7 @@ export default function AdminInvoices() {
       const updated = await api.post(`/api/v1/invoices/${selectedInvoice.id}/send`);
       toast.success("Invoice marked as sent");
       setSelectedInvoice(updated);
-      fetchInvoices();
+      refreshInvoices();
       fetchSummary();
     } catch (err) {
       toast.error(err.response?.data?.detail || err.message || "Failed to mark invoice sent");
@@ -161,16 +217,12 @@ export default function AdminInvoices() {
     }
   };
 
-  // Client-side search filter
-  const filteredInvoices = invoices.filter((inv) => {
-    if (!searchQuery) return true;
-    const search = searchQuery.toLowerCase();
-    return (
-      inv.invoice_number?.toLowerCase().includes(search) ||
-      inv.customer_name?.toLowerCase().includes(search) ||
-      inv.order_number?.toLowerCase().includes(search)
-    );
-  });
+  const goToPage = (number) => {
+    const next = new URLSearchParams(searchParams);
+    if (number > 1) next.set("page", String(number));
+    else next.delete("page");
+    setSearchParams(next);
+  };
 
   const handleStatusFilterChange = (newStatus) => {
     const newParams = new URLSearchParams(searchParams);
@@ -179,16 +231,7 @@ export default function AdminInvoices() {
     } else {
       newParams.delete("status");
     }
-    setSearchParams(newParams);
-  };
-
-  const handleSearchChange = (newSearch) => {
-    const newParams = new URLSearchParams(searchParams);
-    if (newSearch) {
-      newParams.set("search", newSearch);
-    } else {
-      newParams.delete("search");
-    }
+    newParams.delete("page");
     setSearchParams(newParams);
   };
 
@@ -212,7 +255,7 @@ export default function AdminInvoices() {
           </p>
         </div>
         <button
-          onClick={() => { fetchInvoices(); fetchSummary(); }}
+          onClick={() => { refreshInvoices(); fetchSummary(); }}
           disabled={loading}
           className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 disabled:opacity-50"
           title="Refresh invoices"
@@ -267,25 +310,19 @@ export default function AdminInvoices() {
           ))}
         </div>
         <div className="flex-1">
-          <input
-            type="text"
-            placeholder="Search by invoice #, customer, or order #..."
-            value={searchQuery}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            className="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white placeholder-gray-500"
-          />
+          <InvoiceSearch />
         </div>
       </div>
 
       {/* Error */}
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 text-red-400">
+        <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 text-red-400">
           {error}
           <button
-            onClick={() => setError(null)}
+            onClick={refreshInvoices}
             className="ml-4 text-red-300 hover:text-white"
           >
-            Dismiss
+            Retry
           </button>
         </div>
       )}
@@ -298,7 +335,7 @@ export default function AdminInvoices() {
       )}
 
       {/* Invoices Table */}
-      {!loading && (
+      {!loading && !error && (
         <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px]">
@@ -334,7 +371,7 @@ export default function AdminInvoices() {
                 </tr>
               </thead>
               <tbody>
-                {filteredInvoices.map((invoice) => (
+                {invoices.slice(0, PAGE_SIZE).map((invoice) => (
                   <tr
                     key={invoice.id}
                     onClick={() => handleViewInvoice(invoice)}
@@ -385,10 +422,10 @@ export default function AdminInvoices() {
                     </td>
                   </tr>
                 ))}
-                {filteredInvoices.length === 0 && (
+                {invoices.length === 0 && (
                   <tr>
                     <td colSpan={9} className="py-4">
-                      {invoices.length === 0 ? (
+                      {!searchQuery && !statusFilter && page === 1 ? (
                         <EmptyState
                           icon="orders"
                           title="No invoices yet"
@@ -409,6 +446,18 @@ export default function AdminInvoices() {
               </tbody>
             </table>
           </div>
+          {(page > 1 || invoices.length > PAGE_SIZE) && (
+            <SimplePaginationControls
+              className="p-4"
+              pagination={{
+                currentPage: page,
+                hasPrev: page > 1,
+                hasNext: invoices.length > PAGE_SIZE,
+                prevPage: () => goToPage(page - 1),
+                nextPage: () => goToPage(page + 1),
+              }}
+            />
+          )}
         </div>
       )}
 
@@ -713,7 +762,7 @@ export default function AdminInvoices() {
               setSelectedInvoice(null);
             setShowPaymentModal(false);
             }
-            fetchInvoices();
+            refreshInvoices();
             fetchSummary();
           }}
         />

@@ -425,6 +425,37 @@ class TestInvoiceAPI:
         assert response.status_code == 200
         assert isinstance(response.json(), list)
 
+    def test_invoice_search_by_order_before_paging(self, client, db, make_product, make_sales_order):
+        from app.models.invoice import Invoice
+
+        product = make_product(selling_price=Decimal("30.00"))
+        prefix = f"SO_{uuid.uuid4().hex[:10]}"
+        orders = []
+        # The third order would match if the underscore were treated as a SQL wildcard.
+        for number in (prefix + "-A", prefix + "-B", prefix.replace("_", "X") + "-C"):
+            order = make_sales_order(
+                order_number=number,
+                product_id=product.id,
+                quantity=1,
+                unit_price=Decimal("30.00"),
+                status="confirmed",
+            )
+            response = client.post("/api/v1/invoices", json={"sales_order_id": order.id})
+            assert response.status_code == 200
+            orders.append(order.id)
+
+        # Give matching invoices the same timestamp to exercise the stable ID tie-break.
+        db.query(Invoice).filter(Invoice.sales_order_id.in_(orders)).update(
+            {Invoice.created_at: datetime.now(timezone.utc)}
+        )
+        db.flush()
+        for offset, suffix in enumerate(("-B", "-A")):
+            response = client.get("/api/v1/invoices", params={
+                "search": prefix.lower(), "limit": 1, "offset": offset,
+            })
+            assert response.status_code == 200
+            assert [row["order_number"] for row in response.json()] == [prefix + suffix]
+
     def test_list_invoices_filters_by_sales_order_id(
         self, client, db, make_product, make_sales_order
     ):
