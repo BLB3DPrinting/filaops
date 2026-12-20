@@ -31,6 +31,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Order Detail now confirms that the change was saved, shows the read error and offers a retry that only reloads the order.
 - [Verification] The edit and removal cases failed before the fix. All 16 order line service tests, 33 Storybook tests and 1,031 frontend unit tests passed afterward, including navigation during a pending edit.
 
+### Item #4 — Admin page recovery
+
+- [x] [Status] Resolved on `fix/item4-admin-route-recovery`. This follows the order line recovery finding in the frontend audit.
+- [Verified Bugs] A page render failure replaced admin navigation with the root fallback. Retry remounted the layout.
+- [UI/Backend Contract Mismatches] No API change required. Suspense handles pending imports, but rejected imports need an error boundary.
+- [Recommended Fix] Wrapped the admin outlet in the existing boundary. Navigation clears an existing failure while preserving healthy page state on query changes.
+- [Verification] 14 SPA routing tests, 33 Storybook tests and 1,034 frontend unit tests passed, including three admin recovery tests.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture
