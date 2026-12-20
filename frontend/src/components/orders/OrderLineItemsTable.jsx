@@ -11,16 +11,40 @@ import { useToast } from "../Toast";
 import LineDescription from "../discounts/LineDescription";
 import { money, negativeMoney, savedLineGross, savedSummaryRows } from "../../lib/discounts";
 
+// Compare nonnegative decimals by decimal point position, then significant
+// digits. Never convert the amount to a float or expand exponent notation.
+function decimalParts(value) {
+  const match = /^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(String(value));
+  if (!match || (!match[1] && !match[2])) return null;
+  const [, whole, fraction = "", exponent = "0"] = match;
+  const digits = (whole + fraction).replace(/^0+/, "");
+  if (!digits) return { position: -Infinity, digits: "" };
+  const position = digits.length - fraction.length + Number(exponent);
+  if (!Number.isSafeInteger(position)) return null;
+  return { position, digits };
+}
+
+function lessThan(a, b) {
+  if (a.position !== b.position) return a.position < b.position;
+  const width = Math.max(a.digits.length, b.digits.length);
+  return a.digits.padEnd(width, "0") < b.digits.padEnd(width, "0");
+}
+
 function validateLine(quantity, price, shipped, reason) {
   if (quantity === "" && price === "") return "Enter a quantity or unit price.";
   if (quantity !== "") {
-    if (!(Number(quantity) > 0 && Number(quantity) <= 10000)) {
+    const qty = decimalParts(quantity);
+    if (!qty?.digits || lessThan(decimalParts("10000"), qty)) {
       return "Quantity must be greater than zero and at most 10,000.";
     }
-    if (Number(quantity) < Number(shipped)) return `Quantity cannot be less than the ${shipped} already shipped.`;
+    const minimum = decimalParts(shipped);
+    if (minimum && lessThan(qty, minimum)) return `Quantity cannot be less than the ${shipped} already shipped.`;
   }
-  if (price !== "" && !(Number(price) >= 0 && Number(price) <= 100000)) {
-    return "Unit price must be between 0 and 100,000.";
+  if (price !== "") {
+    const amount = decimalParts(price);
+    if (!amount || lessThan(decimalParts("100000"), amount)) {
+      return "Unit price must be between 0 and 100,000.";
+    }
   }
   if (reason.length > 500) return "Reason must be at most 500 characters.";
   return "";

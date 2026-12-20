@@ -45,7 +45,7 @@ Branch: `codex/codebase-analysis`
 - [Verified Bugs] Save accepted zero quantity. Failed edits lost field details and could produce duplicate global and local toasts.
 - [UI/Backend Contract Mismatches] The line schema requires positive quantity and nonnegative unit price. Core returns field errors under `details.errors` and FastAPI uses `detail`.
 - [Recommended Fix] Validate the draft before PATCH, send decimal strings, and show 400/422 errors at the edited row. Other requests retain global notifications.
-- [Verification] 16 backend service tests, 33 Storybook tests and 1,044 frontend unit tests passed.
+- [Verification] 16 backend service tests, 33 Storybook tests and 1,045 frontend unit tests passed, including exact decimal range comparisons.
 
 ### Analysis phases
 

@@ -71,6 +71,24 @@ describe("order line validation", () => {
     expect(save).toBeDisabled();
   });
 
+  it("compares decimal limits and shipped quantities without rounding", () => {
+    const [qty, price] = startEdit({ shipped_quantity: "1.000000000000000001" });
+    const save = screen.getByTitle("Save");
+    fireEvent.change(qty, { target: { value: "1" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(qty, { target: { value: "1.000000000000000001" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(qty, { target: { value: "10000.0000000000001" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(qty, { target: { value: "10000.00" } });
+    fireEvent.change(price, { target: { value: "100000.000000000001" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(price, { target: { value: "100000" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(price, { target: { value: "1.00000000000000001e5" } });
+    expect(save).toBeDisabled();
+  });
+
   it.each([
     [422, { message: "Request validation failed", details: { errors: [
       { field: "lines.0.new_quantity", message: "below shipped" },
