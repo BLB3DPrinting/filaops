@@ -6,9 +6,25 @@
  */
 import { useState } from "react";
 import { useApi } from "../../hooks/useApi";
+import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
 import { useToast } from "../Toast";
 import LineDescription from "../discounts/LineDescription";
 import { money, negativeMoney, savedLineGross, savedSummaryRows } from "../../lib/discounts";
+
+function validateLine(quantity, price, shipped, reason) {
+  if (quantity === "" && price === "") return "Enter a quantity or unit price.";
+  if (quantity !== "") {
+    if (!(Number(quantity) > 0 && Number(quantity) <= 10000)) {
+      return "Quantity must be greater than zero and at most 10,000.";
+    }
+    if (Number(quantity) < Number(shipped)) return `Quantity cannot be less than the ${shipped} already shipped.`;
+  }
+  if (price !== "" && !(Number(price) >= 0 && Number(price) <= 100000)) {
+    return "Unit price must be between 0 and 100,000.";
+  }
+  if (reason.length > 500) return "Reason must be at most 500 characters.";
+  return "";
+}
 
 export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) {
   const api = useApi();
@@ -21,19 +37,26 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
   const [editReason, setEditReason] = useState("");
   const [savingLineEdit, setSavingLineEdit] = useState(false);
   const [removingLineId, setRemovingLineId] = useState(null);
+  const [saveError, setSaveError] = useState("");
+  const editingLine = order.lines.find(line => line.id === editingLineId);
+  const validationError = editingLine
+    ? validateLine(editQty, editPrice, editingLine.shipped_quantity || 0, editReason)
+    : "";
+  const canSave = Boolean(editingLine && !savingLineEdit && !validationError && editReason.trim());
 
   const handleSaveLineEdit = async (lineId) => {
-    if ((editQty === "" && editPrice === "") || !editReason.trim()) return;
+    if (!canSave) return;
+    setSaveError("");
     setSavingLineEdit(true);
     try {
       await api.patch(`/api/v1/sales-orders/${orderId}/lines`, {
         lines: [{
           line_id: lineId,
-          new_quantity: editQty !== "" ? parseFloat(editQty) : undefined,
-          new_unit_price: editPrice !== "" ? parseFloat(editPrice) : undefined,
+          new_quantity: editQty || undefined,
+          new_unit_price: editPrice || undefined,
           reason: editReason,
         }],
-      });
+      }, { inlineValidation: true });
       toast.success("Line updated");
       setEditingLineId(null);
       setEditQty("");
@@ -41,7 +64,12 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
       setEditReason("");
       onOrderUpdated();
     } catch (err) {
-      toast.error(err.message || "Failed to update line");
+      if (err.status === 400 || err.status === 422 || err.status == null) {
+        setSaveError(messageFromErrorBody(err.payload, {
+          new_quantity: "Quantity",
+          new_unit_price: "Unit price",
+        }) || messageForCaughtError(err, "Failed to update line"));
+      }
     } finally {
       setSavingLineEdit(false);
     }
@@ -92,6 +120,11 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                     <td className="py-2 px-3 text-[var(--ink)]">
                       {lineLabel}
                       <LineDescription text={line.long_description} line={line} />
+                      {isEditing && (validationError || saveError) && (
+                        <div role="alert" className="mt-1 text-sm text-[var(--status-red)]">
+                          {validationError || saveError}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2 px-3 text-[var(--ink-3)] font-mono text-xs">
                       {lineCode}
@@ -101,9 +134,12 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                         <input
                           type="number"
                           value={editQty}
-                          onChange={(e) => setEditQty(e.target.value)}
+                          aria-label="Quantity"
+                          disabled={savingLineEdit}
+                          onChange={(e) => { setEditQty(e.target.value); setSaveError(""); }}
                           min={shipped}
-                          step="1"
+                          max="10000"
+                          step="any"
                           className="w-20 bg-[var(--paper-sunk)] border border-[var(--orange)] rounded px-2 py-1 text-right text-[var(--ink)] text-sm"
                           autoFocus
                         />
@@ -124,9 +160,12 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                         <input
                           type="number"
                           value={editPrice}
-                          onChange={(e) => setEditPrice(e.target.value)}
+                          aria-label="Unit price"
+                          disabled={savingLineEdit}
+                          onChange={(e) => { setEditPrice(e.target.value); setSaveError(""); }}
                           min="0"
-                          step="0.01"
+                          max="100000"
+                          step="any"
                           className="w-24 bg-[var(--paper-sunk)] border border-[var(--orange)] rounded px-2 py-1 text-right text-[var(--ink)] text-sm"
                         />
                       ) : (
@@ -142,7 +181,7 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                           <div className="flex gap-1 justify-center">
                             <button
                               onClick={() => handleSaveLineEdit(line.id)}
-                              disabled={savingLineEdit || (editQty === "" && editPrice === "") || !editReason.trim()}
+                              disabled={!canSave}
                               className="text-[var(--status-green)] hover:text-[var(--status-green)] disabled:opacity-50 text-xs"
                               title="Save"
                             >
@@ -151,6 +190,7 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                             <button
                               onClick={() => { setEditingLineId(null); setEditQty(""); setEditPrice(""); setEditReason(""); }}
                               className="text-[var(--ink-3)] hover:text-[var(--ink)] text-xs"
+                              disabled={savingLineEdit}
                               title="Cancel"
                             >
                               \u2717
@@ -161,11 +201,13 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                             <button
                               onClick={() => {
                                 setEditingLineId(line.id);
+                                setSaveError("");
                                 setEditQty(String(line.quantity));
                                 setEditPrice(String(line.unit_price || 0));
                                 setEditReason("");
                               }}
                               className="text-[var(--ink-4)] hover:text-[var(--orange)] text-xs"
+                              disabled={savingLineEdit}
                               title="Edit line"
                             >
                               Edit
@@ -173,7 +215,7 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                             {order.lines.length > 1 && parseFloat(line.shipped_quantity || 0) === 0 && (
                               <button
                                 onClick={() => handleRemoveLine(line)}
-                                disabled={removingLineId === line.id}
+                                disabled={savingLineEdit || removingLineId === line.id}
                                 className="text-[var(--ink-4)] hover:text-[var(--status-red)] disabled:opacity-50 text-xs"
                                 title="Remove line"
                               >
@@ -193,7 +235,8 @@ export default function OrderLineItemsTable({ order, orderId, onOrderUpdated }) 
                     <input
                       type="text"
                       value={editReason}
-                      onChange={(e) => setEditReason(e.target.value)}
+                      disabled={savingLineEdit}
+                      onChange={(e) => { setEditReason(e.target.value); setSaveError(""); }}
                       placeholder="Reason for change (required)..."
                       className="w-full bg-[var(--paper-sunk)] border border-[var(--rule-hair)] rounded px-3 py-1.5 text-[var(--ink)] text-sm placeholder-[var(--ink-4)] focus:border-[var(--orange)]"
                     />

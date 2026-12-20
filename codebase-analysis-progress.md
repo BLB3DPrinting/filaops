@@ -39,6 +39,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Wrapped the admin outlet in the existing boundary. Navigation clears an existing failure while preserving healthy page state on query changes.
 - [Verification] 14 SPA routing tests, 33 Storybook tests and 1,034 frontend unit tests passed, including three admin recovery tests.
 
+### Item #5 — Sales order line validation
+
+- [x] [Status] Resolved on `fix/item5-order-line-validation`. This is the sales order line case from the frontend validation audit.
+- [Verified Bugs] Save accepted zero quantity. Failed edits lost field details and could produce duplicate global and local toasts.
+- [UI/Backend Contract Mismatches] The line schema requires positive quantity and nonnegative unit price. Core returns field errors under `details.errors` and FastAPI uses `detail`.
+- [Recommended Fix] Validate the draft before PATCH, send decimal strings, and show 400/422 errors at the edited row. Other requests retain global notifications.
+- [Verification] 16 backend service tests, 33 Storybook tests and 1,044 frontend unit tests passed.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture

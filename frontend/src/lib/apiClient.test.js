@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { createApiClient, ApiError } from "./apiClient";
+import { on } from "./events";
 
 // Build a real Response so res.json()/res.text() behave like the browser's.
 const respond = (body, { status = 200, contentType } = {}) =>
@@ -18,6 +19,25 @@ const api = () => createApiClient({ baseUrl: "http://test" });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it.each([
+  [422, false, 1],
+  [400, false, 1],
+  [409, true, 1],
+  [422, true, 0],
+  [400, true, 0],
+])("routes HTTP %i with inlineValidation=%s to the right listener", async (status, inlineValidation, calls) => {
+  mockFetch(respond('{"detail":"Rejected"}', { status }));
+  const listener = vi.fn();
+  const unsubscribe = on("api:error", listener);
+  try {
+    const options = inlineValidation ? { inlineValidation } : undefined;
+    await expect(api().patch("/lines", {}, options)).rejects.toMatchObject({ status, message: "Rejected" });
+    expect(listener).toHaveBeenCalledTimes(calls);
+  } finally {
+    unsubscribe();
+  }
 });
 
 describe("apiClient success responses", () => {
