@@ -14,11 +14,13 @@ import { money, negativeMoney, savedLineGross, savedSummaryRows } from "../../li
 // Compare nonnegative decimals by decimal point position, then significant
 // digits. Never convert the amount to a float or expand exponent notation.
 function decimalParts(value) {
-  const match = /^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(String(value));
-  if (!match || (!match[1] && !match[2])) return null;
-  const [, whole, fraction = "", exponent = "0"] = match;
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(String(value));
+  if (!match) return null;
+  const [, sign, whole, fraction = "", exponent = "0"] = match;
+  if (!whole && !fraction) return null;
   const digits = (whole + fraction).replace(/^0+/, "");
   if (!digits) return { position: -Infinity, digits: "" };
+  if (sign === "-") return null;
   const position = digits.length - fraction.length + Number(exponent);
   if (!Number.isSafeInteger(position)) return null;
   return { position, digits };

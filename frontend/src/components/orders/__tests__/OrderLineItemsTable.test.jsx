@@ -52,6 +52,10 @@ describe("order line validation", () => {
     expect(screen.getByTitle("Save")).toBeDisabled();
     fireEvent.change(price, { target: { value: "0" } });
     expect(screen.getByTitle("Save")).toBeEnabled();
+    fireEvent.change(price, { target: { value: "-0.00" } });
+    expect(screen.getByTitle("Save")).toBeEnabled();
+    fireEvent.change(qty, { target: { value: "-0" } });
+    expect(screen.getByTitle("Save")).toBeDisabled();
   });
 
   it("enforces the shipped floor and schema limits without requiring both fields", () => {
