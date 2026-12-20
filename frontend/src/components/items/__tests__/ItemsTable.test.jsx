@@ -36,7 +36,7 @@ const baseProps = {
   sortConfig: { key: 'name', direction: 'asc' },
   onSort: vi.fn(),
   editingQtyItem: null,
-  editingQtyValue: '',
+  qtyInputRef: vi.fn(),
   onEditingQtyValueChange: vi.fn(),
   adjustmentReason: '',
   adjustingQty: false,

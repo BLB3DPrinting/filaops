@@ -109,7 +109,7 @@ export default function ItemsTable({
   onSort,
   // Inline qty editing
   editingQtyItem,
-  editingQtyValue,
+  qtyInputRef,
   onEditingQtyValueChange,
   adjustmentReason,
   adjustingQty,
@@ -293,7 +293,7 @@ export default function ItemsTable({
                     <div className="flex items-center gap-1">
                       <input
                         type="number"
-                        value={editingQtyValue}
+                        ref={qtyInputRef}
                         onChange={(e) => onEditingQtyValueChange(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
