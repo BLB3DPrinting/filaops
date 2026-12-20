@@ -79,6 +79,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Keep the draft in BOMAddLineForm and submit its current values to useBOMLines. Preserve edits on cancel or failure and reset after success.
 - [Verification] Zero currency formatting calls and zero routing editor renders during a quantity edit. 75 BOM API tests, 33 Storybook tests and 1,072 frontend unit tests passed.
 
+### Item #10 — Sales order line editing performance
+
+- [x] [Status] Resolved on `fix/item10-order-line-edit`.
+- [Verified Bugs] Editing the draft accessed all 100 line labels on a 100-line order. The table owned draft state and placed the required reason after the final line.
+- [UI/Backend Contract Mismatches] The UI separated the required reason from Save. The existing PATCH accepts the draft values without changes.
+- [Recommended Fix] Keep quantity, unit price, reason and validation in an editor immediately below the selected line. Keep pending writes and order refresh in the table.
+- [Verification] Zero saved line labels read while editing the three fields. Switching lines clears the draft. 16 backend line edit tests, 33 Storybook tests and 1,074 frontend unit tests passed.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture
