@@ -1,12 +1,13 @@
 /**
  * OrderLineItemsTable shows the descriptions and discounts carried from a quote.
  */
-import { render, screen } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { on } from "../../../lib/events";
 import OrderLineItemsTable from "../OrderLineItemsTable";
 
-vi.mock("../../../hooks/useApi", () => ({ useApi: () => ({ patch: vi.fn(), del: vi.fn() }) }));
-vi.mock("../../Toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("../../Toast", () => ({ useToast: () => toast }));
 
 const baseOrder = {
   status: "shipped",
@@ -26,6 +27,99 @@ const baseOrder = {
 };
 
 const renderTable = (order) => render(<OrderLineItemsTable order={order} orderId={1} onOrderUpdated={vi.fn()} />);
+
+describe("order line validation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  function startEdit(overrides = {}) {
+    const line = { ...baseOrder.lines[0], ...overrides };
+    renderTable({ ...baseOrder, status: "confirmed", lines: [line, { ...line, id: 2, product_name: "Other" }] });
+    fireEvent.click(screen.getAllByTitle("Edit line")[0]);
+    fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: "Correction" } });
+    return screen.getAllByRole("spinbutton");
+  }
+
+  it("blocks zero quantity and negative price while allowing a free line", () => {
+    const [qty, price] = startEdit();
+    fireEvent.change(qty, { target: { value: "0" } });
+    expect(screen.getByTitle("Save")).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Quantity/);
+    fireEvent.change(qty, { target: { value: "1" } });
+    fireEvent.change(price, { target: { value: "-1" } });
+    expect(screen.getByTitle("Save")).toBeDisabled();
+    fireEvent.change(price, { target: { value: "0" } });
+    expect(screen.getByTitle("Save")).toBeEnabled();
+    fireEvent.change(price, { target: { value: "-0.00" } });
+    expect(screen.getByTitle("Save")).toBeEnabled();
+    fireEvent.change(qty, { target: { value: "-0" } });
+    expect(screen.getByTitle("Save")).toBeDisabled();
+  });
+
+  it("enforces the shipped floor and schema limits without requiring both fields", () => {
+    const [qty, price] = startEdit({ shipped_quantity: "1.5" });
+    const save = screen.getByTitle("Save");
+    fireEvent.change(qty, { target: { value: "1" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(qty, { target: { value: "1.5" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(qty, { target: { value: "10001" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(qty, { target: { value: "" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(price, { target: { value: "100001" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(price, { target: { value: "" } });
+    expect(save).toBeDisabled();
+  });
+
+  it("compares decimal limits and shipped quantities without rounding", () => {
+    const [qty, price] = startEdit({ shipped_quantity: "1.000000000000000001" });
+    const save = screen.getByTitle("Save");
+    fireEvent.change(qty, { target: { value: "1" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(qty, { target: { value: "1.000000000000000001" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(qty, { target: { value: "10000.0000000000001" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(qty, { target: { value: "10000.00" } });
+    fireEvent.change(price, { target: { value: "100000.000000000001" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(price, { target: { value: "100000" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(price, { target: { value: "1.00000000000000001e5" } });
+    expect(save).toBeDisabled();
+  });
+
+  it.each([
+    [422, { message: "Request validation failed", details: { errors: [
+      { field: "lines.0.new_quantity", message: "below shipped" },
+    ] } }, "Quantity: Below shipped"],
+    [422, { detail: [{ loc: ["body", "lines", 0, "new_unit_price"], msg: "too high" }] }, "Unit price: Too high"],
+    [400, { detail: "Cannot reduce shipped quantity" }, "Cannot reduce shipped quantity"],
+  ])("shows a %i once at the edited row and preserves the draft", async (status, payload, message) => {
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status }));
+    vi.stubGlobal("fetch", request);
+    const globalError = vi.fn();
+    const unsubscribe = on("api:error", globalError);
+    try {
+      const [qty, price] = startEdit();
+      fireEvent.change(price, { target: { value: "12.34567890123456789" } });
+      fireEvent.click(screen.getByTitle("Save"));
+      expect(await within(qty.closest("tr")).findByRole("alert")).toHaveTextContent(message);
+      expect(globalError).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(JSON.parse(request.mock.calls[0][1].body).lines[0].new_unit_price).toBe("12.34567890123456789");
+      expect(screen.getByPlaceholderText(/Reason for change/)).toHaveValue("Correction");
+      fireEvent.change(qty, { target: { value: "3" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      unsubscribe();
+    }
+  });
+});
 
 describe("OrderLineItemsTable discounts", () => {
   it("shows the line description and the quote discount above the subtotal", () => {

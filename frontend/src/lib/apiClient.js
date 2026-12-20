@@ -47,7 +47,7 @@ export class ApiError extends Error {
 export function createApiClient(/** @type {ApiConfig} */ cfg) {
   const base = cfg.baseUrl.replace(/\/+$/, "");
 
-  /** @param {RequestInit & {json?: any, retry?: number}} init */
+  /** @param {RequestInit & {json?: any, retry?: number, inlineValidation?: boolean}} init */
   async function doFetch(
     path,
     init = /** @type {RequestInit & {json?:any,retry?:number}} */ ({})
@@ -125,8 +125,8 @@ export function createApiClient(/** @type {ApiConfig} */ cfg) {
         (payload && typeof payload === "object" ? payload.message : undefined) ||
         `HTTP ${res.status}`;
       const err = new ApiError(message, res.status, payload);
-      // why: notify app-wide error listeners
-      try {
+      // Forms showing validation at the input should not also trigger a toast.
+      if (!(init.inlineValidation && (res.status === 400 || res.status === 422))) {
         emit("api:error", {
           url,
           method: init.method || "GET",
@@ -134,7 +134,7 @@ export function createApiClient(/** @type {ApiConfig} */ cfg) {
           message,
           detail,
         });
-      } catch { /* emit error silently */ }
+      }
       try {
         cfg.onError?.(err);
       } catch { /* callback error silently */ }
