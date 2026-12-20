@@ -8,7 +8,6 @@ const api = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../hooks/useApi', () => ({ useApi: () => api }));
 vi.mock('../../hooks/useFormatCurrency', () => ({ useFormatCurrency: () => String }));
 vi.mock('../../components/Toast', () => ({ useToast: () => ({}) }));
-vi.mock('../../components/dashboard/SalesChart', () => ({ default: () => null }));
 
 const request = vi.fn();
 const ok = (data = { items: [], resources: [], orders_due_today: 0 }) => new Response(JSON.stringify(data));
@@ -43,6 +42,22 @@ it('restores Analytics and the sales trend after a failed summary and trend', as
   expect(screen.queryByText('Error loading dashboard')).toBeNull();
   expect(summary).toHaveBeenCalledTimes(2);
   expect(trend).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the sales period selector available after a trend error', async () => {
+  api.get.mockImplementation(async path => {
+    if (path.endsWith('period=ALL')) throw new Error('All periods unavailable');
+    if (path.endsWith('period=MTD')) return { total_orders: 13 };
+    return [];
+  });
+  render(<MemoryRouter><AdminDashboard /></MemoryRouter>);
+  await screen.findByText('13 orders');
+  fireEvent.click(screen.getByRole('button', { name: 'All' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('All periods unavailable');
+  expect(screen.queryByText('No data for this period')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Month' }));
+  expect(await screen.findByText('13 orders')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it.each([

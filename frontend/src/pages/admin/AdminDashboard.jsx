@@ -175,16 +175,13 @@ export default function AdminDashboard() {
 
       {/* Sales Trend Chart - Primary KPI */}
       <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
-        {sales.error ? (
-          <SectionNotice read={sales} label="sales trend" />
-        ) : (
-          <SalesChart
-            data={sales.data}
-            period={salesPeriod}
-            onPeriodChange={setSalesPeriod}
-            loading={sales.loading}
-          />
-        )}
+        <SalesChart
+          data={sales.data}
+          period={salesPeriod}
+          onPeriodChange={setSalesPeriod}
+          loading={sales.loading}
+          errorNotice={sales.error && <SectionNotice read={sales} label="sales trend" />}
+        />
       </div>
 
       {/* Action Items removed — CommandCenter is the canonical action-items surface (PR-13) */}

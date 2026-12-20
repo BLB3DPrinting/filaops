@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { useLocale } from "../../contexts/LocaleContext";
 
-export default function SalesChart({ data, period, onPeriodChange, loading }) {
+export default function SalesChart({ data, period, onPeriodChange, loading, errorNotice }) {
   const { currency_code, locale } = useLocale();
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -70,6 +70,28 @@ export default function SalesChart({ data, period, onPeriodChange, loading }) {
     { key: "YTD", label: "Year" },
     { key: "ALL", label: "All" },
   ];
+
+  const periodSelector = (
+    <div className="flex gap-1">
+      {periods.map((p) => (
+        <button
+          key={p.key}
+          onClick={() => onPeriodChange(p.key)}
+          className={`px-3 py-1 text-xs rounded-md transition-colors ${
+            period === p.key
+              ? "bg-blue-600 text-white"
+              : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+          }`}
+        >
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (errorNotice) {
+    return <div>{periodSelector}{errorNotice}</div>;
+  }
 
   // Calculate chart dimensions
   const chartHeight = 120;
@@ -189,21 +211,7 @@ export default function SalesChart({ data, period, onPeriodChange, loading }) {
     <div>
       {/* Period selector */}
       <div className="flex items-center justify-between mb-4">
-        <div className="flex gap-1">
-          {periods.map((p) => (
-            <button
-              key={p.key}
-              onClick={() => onPeriodChange(p.key)}
-              className={`px-3 py-1 text-xs rounded-md transition-colors ${
-                period === p.key
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-800 text-gray-400 hover:bg-gray-700"
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        {periodSelector}
         {/* Summary stats with both sales and payments */}
         <div className="flex gap-4 text-right">
           <div>
