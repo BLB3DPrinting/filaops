@@ -1,45 +1,64 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
+import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
 import { useFormatCurrency } from "../../hooks/useFormatCurrency";
 import StatCard from "../../components/StatCard";
 import RecentOrderRow from "../../components/dashboard/RecentOrderRow";
 import SalesChart from "../../components/dashboard/SalesChart";
 import ProductionPipeline from "../../components/dashboard/ProductionPipeline";
 
-export default function AdminDashboard() {
+function useDashboardRead(path) {
   const api = useApi();
-  const formatCurrency = useFormatCurrency();
-  const [stats, setStats] = useState(null);
-  const [invoiceSummary, setInvoiceSummary] = useState(null);
-  const [recentOrders, setRecentOrders] = useState([]);
-  const [pendingPOs, setPendingPOs] = useState([]);
-  const [salesData, setSalesData] = useState(null);
-  const [salesPeriod, setSalesPeriod] = useState("MTD");
-  const [salesLoading, setSalesLoading] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
 
   useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  // Fetch sales trend data when period changes
-  useEffect(() => {
-    fetchSalesData(salesPeriod);
-  }, [salesPeriod]);
-
-  const fetchSalesData = async (period) => {
-    setSalesLoading(true);
-    try {
-      const data = await api.get(`/api/v1/admin/dashboard/sales-trend?period=${period}`);
-      setSalesData(data);
-    } catch (err) {
-      console.error("Failed to fetch sales data:", err);
-    } finally {
-      setSalesLoading(false);
+    let active = true;
+    async function load() {
+      try {
+        const data = await api.get(path);
+        if (active) setResult({ path, attempt, data });
+      } catch (err) {
+        const error = messageFromErrorBody(err?.payload) || messageForCaughtError(err);
+        if (active) setResult({ path, attempt, error });
+      }
     }
+    load();
+    return () => { active = false; };
+  }, [api, path, attempt]);
+
+  const loading = result?.path !== path || result.attempt !== attempt;
+  return {
+    data: loading ? null : result.data,
+    error: loading ? null : result.error,
+    loading,
+    retry: () => setAttempt(value => value + 1),
   };
+}
+
+function SectionNotice({ read, label }) {
+  if (read.loading) return <p className="p-4 text-gray-400">Loading {label}…</p>;
+  return (
+    <div role="alert" className="p-4 text-sm text-red-400">
+      Could not load {label}. {read.error}
+      <button type="button" className="ml-2 underline" onClick={read.retry}>Retry</button>
+    </div>
+  );
+}
+
+export default function AdminDashboard() {
+  const formatCurrency = useFormatCurrency();
+  const [salesPeriod, setSalesPeriod] = useState("MTD");
+  const summary = useDashboardRead("/api/v1/admin/dashboard/summary");
+  const orders = useDashboardRead("/api/v1/admin/dashboard/recent-orders?limit=5");
+  const purchases = useDashboardRead("/api/v1/purchase-orders?status=draft,ordered&limit=5");
+  const invoices = useDashboardRead("/api/v1/invoices/summary");
+  const sales = useDashboardRead(`/api/v1/admin/dashboard/sales-trend?period=${salesPeriod}`);
+  const { data: stats, loading, error } = summary;
+  const recentOrders = orders.data || [];
+  const pendingPOs = purchases.data?.items || purchases.data || [];
+  const invoiceSummary = invoices.data;
 
   // Format revenue with smart display (show actual $ under 1k, otherwise Xk)
   const formatRevenue = (amount) => {
@@ -47,42 +66,6 @@ export default function AdminDashboard() {
       return `$${amount.toFixed(0)}`;
     }
     return `$${(amount / 1000).toFixed(1)}k`;
-  };
-
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-
-      const [summaryResult, ordersResult, posResult, invoiceSummaryResult] = await Promise.allSettled([
-        api.get("/api/v1/admin/dashboard/summary"),
-        api.get("/api/v1/admin/dashboard/recent-orders?limit=5"),
-        api.get("/api/v1/purchase-orders?status=draft,ordered&limit=5"),
-        api.get("/api/v1/invoices/summary"),
-      ]);
-
-      if (summaryResult.status === "fulfilled") {
-        setStats(summaryResult.value);
-      } else {
-        throw summaryResult.reason;
-      }
-
-      if (ordersResult.status === "fulfilled") {
-        setRecentOrders(ordersResult.value);
-      }
-
-      if (posResult.status === "fulfilled") {
-        const posData = posResult.value;
-        setPendingPOs(posData.items || posData || []);
-      }
-
-      if (invoiceSummaryResult.status === "fulfilled") {
-        setInvoiceSummary(invoiceSummaryResult.value);
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
   };
 
   if (loading) {
@@ -159,7 +142,13 @@ export default function AdminDashboard() {
         <h3 className="font-semibold mb-2">Error loading dashboard</h3>
         <p className="text-sm">{error}</p>
         <button
-          onClick={fetchDashboardData}
+          onClick={() => {
+            summary.retry();
+            sales.retry();
+            if (orders.error) orders.retry();
+            if (purchases.error) purchases.retry();
+            if (invoices.error) invoices.retry();
+          }}
           className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
         >
           Retry
@@ -187,10 +176,11 @@ export default function AdminDashboard() {
       {/* Sales Trend Chart - Primary KPI */}
       <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
         <SalesChart
-          data={salesData}
+          data={sales.data}
           period={salesPeriod}
           onPeriodChange={setSalesPeriod}
-          loading={salesLoading}
+          loading={sales.loading}
+          errorNotice={sales.error && <SectionNotice read={sales} label="sales trend" />}
         />
       </div>
 
@@ -245,17 +235,21 @@ export default function AdminDashboard() {
             color="success"
             to="/admin/payments"
           />
-          <StatCard
-            title="Accounts Receivable"
-            value={formatCurrency(invoiceSummary?.total_ar || 0)}
-            subtitle={
-              invoiceSummary?.overdue_count > 0
-                ? `${invoiceSummary.overdue_count} overdue`
-                : "No overdue invoices"
-            }
-            color={invoiceSummary?.overdue_count > 0 ? "danger" : "success"}
-            to="/admin/invoices"
-          />
+          {invoices.loading || invoices.error ? (
+            <SectionNotice read={invoices} label="accounts receivable" />
+          ) : (
+            <StatCard
+              title="Accounts Receivable"
+              value={formatCurrency(invoiceSummary?.total_ar || 0)}
+              subtitle={
+                invoiceSummary?.overdue_count > 0
+                  ? `${invoiceSummary.overdue_count} overdue`
+                  : "No overdue invoices"
+              }
+              color={invoiceSummary?.overdue_count > 0 ? "danger" : "success"}
+              to="/admin/invoices"
+            />
+          )}
         </div>
       </div>
 
@@ -376,7 +370,9 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {recentOrders.length > 0 ? (
+                {orders.loading || orders.error ? (
+                  <tr><td colSpan={5}><SectionNotice read={orders} label="recent orders" /></td></tr>
+                ) : recentOrders.length > 0 ? (
                   recentOrders.map((order) => (
                     <RecentOrderRow key={order.id} order={order} />
                   ))
@@ -405,7 +401,9 @@ export default function AdminDashboard() {
             </Link>
           </div>
           <div className="divide-y divide-gray-800">
-            {pendingPOs.length > 0 ? (
+            {purchases.loading || purchases.error ? (
+              <SectionNotice read={purchases} label="pending purchases" />
+            ) : pendingPOs.length > 0 ? (
               pendingPOs.map((po) => (
                 <Link
                   key={po.id}
