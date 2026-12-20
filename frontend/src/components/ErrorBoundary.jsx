@@ -9,6 +9,13 @@ export default class ErrorBoundary extends React.Component {
   static getDerivedStateFromError(error) {
     return { error };
   }
+  componentDidUpdate(prevProps, prevState) {
+    // Reset only an existing fallback. Keying the whole subtree would discard
+    // healthy page state on every search parameter change.
+    if (prevState.error && this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.handleRetry();
+    }
+  }
   componentDidCatch(error, info) {
     // A screen's script file is gone because the app was updated while this
     // tab was open: reload once onto the new build instead of showing an error.

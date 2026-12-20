@@ -1,7 +1,8 @@
-import { Outlet, Link, NavLink, useNavigate } from "react-router-dom";
+import { Outlet, Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Breadcrumbs from "./Breadcrumbs";
+import ErrorBoundary from "./ErrorBoundary";
 import SecurityBadge from "./SecurityBadge";
 import useActivityTokenRefresh from "../hooks/useActivityTokenRefresh";
 import { useApi } from "../hooks/useApi";
@@ -71,6 +72,7 @@ function PoweredBy({ companyLogoUrl, compact = false }) {
 export default function AdminLayout() {
   const { t } = useTranslation("nav");
   const navigate = useNavigate();
+  const location = useLocation();
   const api = useApi();
   // Persist sidebar state in localStorage
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -617,7 +619,9 @@ export default function AdminLayout() {
             tabIndex="-1"
           >
             <Breadcrumbs />
-            <Outlet />
+            <ErrorBoundary resetKey={location.key}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
         </div>
       </div>
