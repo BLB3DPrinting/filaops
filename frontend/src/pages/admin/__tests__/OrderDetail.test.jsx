@@ -9,8 +9,8 @@
  * - closed_short renders correctly depending on production completion
  * - Action surface is singular: state-changing buttons appear in workflow card
  */
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { act, render, screen, fireEvent } from '@testing-library/react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const { mocks } = vi.hoisted(() => {
@@ -25,6 +25,8 @@ const { mocks } = vi.hoisted(() => {
   mocks.api = {
     get: mocks.get,
     post: mocks.post,
+    patch: vi.fn(),
+    del: vi.fn(),
   }
   mocks.toast = {
     error: mocks.toastError,
@@ -182,6 +184,8 @@ function renderOrderDetail() {
 beforeEach(() => {
   mocks.get.mockReset()
   mocks.post.mockReset()
+  mocks.api.patch.mockReset()
+  mocks.api.del.mockReset()
   mocks.toastError.mockReset()
   mocks.toastSuccess.mockReset()
   mocks.navigate.mockReset()
@@ -190,6 +194,101 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // Workflow gating tests
 // ---------------------------------------------------------------------------
+
+describe('Order line refresh recovery', () => {
+  it('does not reload the previous order when a save finishes after navigation', async () => {
+    setupApiMocks({ order: makeOrder() })
+    const save = Promise.withResolvers()
+    const next = Promise.withResolvers()
+    mocks.api.patch.mockReturnValueOnce(save.promise)
+    const otherReads = mocks.get.getMockImplementation()
+    mocks.get.mockImplementation(path => path === '/api/v1/sales-orders/1002' ? next.promise : otherReads(path))
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/1001']}>
+        <Link to="/admin/orders/1002">Next order</Link>
+        <Routes>
+          <Route path="/admin/orders/:orderId" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByTitle('Edit line'))
+    fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: 'Correction' } })
+    fireEvent.click(screen.getByTitle('Save'))
+    fireEvent.click(screen.getByText('Next order'))
+    expect(mocks.get).toHaveBeenCalledWith('/api/v1/sales-orders/1002')
+    await act(async () => save.resolve({}))
+    expect(mocks.get.mock.calls.filter(([url]) => url === '/api/v1/sales-orders/1001')).toHaveLength(1)
+    await act(async () => next.resolve(makeOrder({ id: 1002, order_number: 'SO-2026-002' })))
+    expect(screen.getAllByText(/SO-2026-002/).length).toBeGreaterThan(0)
+  })
+
+  it('ignores a header refresh that started before the line was saved', async () => {
+    const order = makeOrder()
+    setupApiMocks({ order })
+    const save = Promise.withResolvers()
+    const header = Promise.withResolvers()
+    const reload = Promise.withResolvers()
+    mocks.api.patch.mockReturnValueOnce(save.promise)
+    renderOrderDetail()
+    fireEvent.click(await screen.findByTitle('Edit line'))
+    fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: 'Correction' } })
+    fireEvent.click(screen.getByTitle('Save'))
+    const otherReads = mocks.get.getMockImplementation()
+    const reads = vi.fn().mockReturnValueOnce(header.promise).mockReturnValueOnce(reload.promise)
+    mocks.get.mockImplementation(path => path === '/api/v1/sales-orders/1001' ? reads() : otherReads(path))
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
+    await act(async () => save.resolve({}))
+    expect(reads).toHaveBeenCalledTimes(2)
+    await act(async () => header.resolve(order))
+    expect(screen.getByText('Loading order...')).toBeInTheDocument()
+    expect(mocks.toastSuccess).not.toHaveBeenCalledWith('Data refreshed')
+    await act(async () => reload.reject(new Error('Offline')))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Line change saved.*Offline/)
+  })
+
+  it('does not claim a line was saved on an initial read failure', async () => {
+    setupApiMocks({ order: makeOrder() })
+    mocks.get.mockRejectedValueOnce(new Error('Offline'))
+    renderOrderDetail()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Offline/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByTitle('Edit line')
+  })
+
+  it.each(['patch', 'del'])('retries only the read after a successful %s', async (method) => {
+    const order = makeOrder()
+    order.lines.push({ ...order.lines[0], id: 102, product_name: 'Second widget' })
+    setupApiMocks({ order })
+    renderOrderDetail()
+    const [edit] = await screen.findAllByTitle('Edit line')
+    mocks.api[method].mockResolvedValueOnce({})
+    mocks.get.mockRejectedValueOnce(new Error('Offline'))
+      .mockRejectedValueOnce(new Error('Still offline'))
+
+    if (method === 'patch') {
+      fireEvent.click(edit)
+      fireEvent.change(screen.getByPlaceholderText(/Reason for change/), { target: { value: 'Correction' } })
+      fireEvent.click(screen.getByTitle('Save'))
+    } else {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      try {
+        fireEvent.click(screen.getAllByTitle('Remove line')[0])
+      } finally {
+        confirm.mockRestore()
+      }
+    }
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Line change saved.*Offline/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Line change saved.*Still offline/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findAllByTitle('Edit line')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(mocks.api[method]).toHaveBeenCalledTimes(1)
+    expect(mocks.get.mock.calls.filter(([url]) => url === '/api/v1/sales-orders/1001')).toHaveLength(4)
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+})
 
 describe('OrderDetail — workflow gating (PR-8 / issue #680 item 3)', () => {
   it('shows Create Work Orders button when status is confirmed, billing satisfied, no WOs exist', async () => {
