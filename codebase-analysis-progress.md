@@ -63,6 +63,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Clear the Analytics error on retry. Give each Command Center section its own loading, error and retry state. Await all refresh requests and ignore stale responses.
 - [Verification] 93 dashboard API tests, 33 Storybook tests and 1,065 frontend unit tests passed, including 12 recovery cases.
 
+### Item #8 — Items on-hand editing performance
+
+- [x] [Status] Resolved on `fix/item8-items-edit-performance`. First large-table case from the frontend audit.
+- [Verified Bugs] One keystroke on a 50-row page triggered 100 currency formatting calls. The currency hook constructed a formatter for every value.
+- [UI/Backend Contract Mismatches] None found. The existing adjustment endpoint, units and confirmation flow are unchanged.
+- [Recommended Fix] Keep the draft in a ref and restore it when the input remounts. Reuse formatters for each precision within the current currency and locale.
+- [Verification] Zero formatting calls while typing. Two formatters for 100 values at two precisions. 124 Items API tests, 33 Storybook tests and 1,070 frontend unit tests passed on the final runs.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture

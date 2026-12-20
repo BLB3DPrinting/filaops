@@ -9,7 +9,7 @@
  * items. Timers are real: a regression fires its 300 ms timer whatever the
  * machine speed, so waiting longer only makes these checks more reliable.
  */
-import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { MockLocaleProvider } from '../../../test/mockLocaleProvider'
@@ -123,6 +123,59 @@ beforeEach(() => {
     if (url.includes('/categories')) return []
     return {}
   })
+})
+
+describe('AdminItems quantity editing', () => {
+  it('does not reformat the page while typing and confirms the latest draft once', async () => {
+    api.post.mockReset().mockResolvedValue({ previous_quantity: 0, new_quantity: 12.5 })
+    await renderItemsPage()
+    const buttons = screen.getAllByTitle('Click to edit on-hand quantity')
+    expect(buttons).toHaveLength(PAGE_SIZE)
+    fireEvent.click(buttons[0])
+    const input = screen.getByRole('spinbutton')
+    const format = vi.spyOn(Intl.NumberFormat.prototype, 'format', 'get')
+    try {
+      fireEvent.change(input, { target: { value: '1' } })
+      expect(format).not.toHaveBeenCalled()
+      fireEvent.change(input, { target: { value: '12.5' } })
+      expect(format).not.toHaveBeenCalled()
+    } finally {
+      format.mockRestore()
+    }
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(api.post).not.toHaveBeenCalled()
+    fireEvent.change(dialog.getByRole('combobox'), { target: { value: 'System correction' } })
+    fireEvent.click(dialog.getByText('Confirm Adjustment'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    const params = new URLSearchParams(api.post.mock.calls[0][0].split('?')[1])
+    expect(params.get('product_id')).toBe('1')
+    expect(params.get('new_on_hand_quantity')).toBe('12.5')
+    expect(params.get('adjustment_reason')).toBe('System correction')
+  }, TEST_TIMEOUT)
+
+  it('restores only the edited row draft when returning to its page', async () => {
+    await renderItemsPage()
+    fireEvent.click(screen.getAllByTitle('Click to edit on-hand quantity')[0])
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '18.25' } })
+    await goToPageTwo()
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    const row = (await screen.findByText('SKU-0001')).closest('tr')
+    expect(within(row).getByRole('spinbutton')).toHaveValue(18.25)
+  }, TEST_TIMEOUT)
+
+  it('retains the draft on modal close and discards it on Escape', async () => {
+    await renderItemsPage()
+    fireEvent.click(screen.getAllByTitle('Click to edit on-hand quantity')[0])
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '42' } })
+    fireEvent.click(screen.getByTitle('Save'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByText('Cancel'))
+    expect(screen.getByRole('spinbutton')).toHaveValue(42)
+    fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'Escape' })
+    fireEvent.click(screen.getAllByTitle('Click to edit on-hand quantity')[1])
+    expect(screen.getByRole('spinbutton')).toHaveValue(0)
+  }, TEST_TIMEOUT)
 })
 
 describe('AdminItems paging', () => {

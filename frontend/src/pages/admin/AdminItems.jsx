@@ -91,7 +91,12 @@ export default function AdminItems() {
 
   // Inventory adjustment states
   const [editingQtyItem, setEditingQtyItem] = useState(null);
-  const [editingQtyValue, setEditingQtyValue] = useState("");
+  // Only confirmation needs the draft. Keep typing out of the page render
+  // and restore the value if paging or switching views remounts the input.
+  const qtyDraft = useRef("");
+  const restoreQtyDraft = useCallback((input) => {
+    if (input) input.value = qtyDraft.current;
+  }, []);
   const [adjustmentReason, setAdjustmentReason] = useState("");
   const [adjustmentNotes, setAdjustmentNotes] = useState("");
   const [adjustingQty, setAdjustingQty] = useState(false);
@@ -367,7 +372,7 @@ export default function AdminItems() {
 
   // Inventory quantity adjustment handler
   const handleSaveQtyAdjustment = async (item) => {
-    const inputQty = parseFloat(editingQtyValue);
+    const inputQty = parseFloat(qtyDraft.current);
     if (isNaN(inputQty) || inputQty < 0) {
       toast.error("Please enter a valid quantity");
       return;
@@ -407,7 +412,7 @@ export default function AdminItems() {
       );
 
       setEditingQtyItem(null);
-      setEditingQtyValue("");
+      qtyDraft.current = "";
       setAdjustmentReason("");
       setAdjustmentNotes("");
       setShowAdjustmentModal(false);
@@ -656,20 +661,20 @@ export default function AdminItems() {
             sortConfig={sortConfig}
             onSort={handleSort}
             editingQtyItem={editingQtyItem}
-            editingQtyValue={editingQtyValue}
-            onEditingQtyValueChange={setEditingQtyValue}
+            qtyInputRef={restoreQtyDraft}
+            onEditingQtyValueChange={(value) => { qtyDraft.current = value; }}
             adjustmentReason={adjustmentReason}
             adjustingQty={adjustingQty}
             onStartEditQty={(item) => {
               setEditingQtyItem(item);
-              setEditingQtyValue(item.on_hand_qty != null ? parseFloat(item.on_hand_qty).toString() : "0");
+              qtyDraft.current = item.on_hand_qty != null ? parseFloat(item.on_hand_qty).toString() : "0";
               setAdjustmentReason("");
               setAdjustmentNotes("");
             }}
             onSaveQtyAdjustment={handleSaveQtyAdjustment}
             onCancelEditQty={() => {
               setEditingQtyItem(null);
-              setEditingQtyValue("");
+              qtyDraft.current = "";
               setAdjustmentReason("");
               setAdjustmentNotes("");
               setShowAdjustmentModal(false);
