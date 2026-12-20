@@ -4,37 +4,53 @@
  * Shows Start/Complete/Skip buttons based on operation status.
  * Handles API calls and validation.
  */
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { API_URL } from '../../config/api';
+import { errorMessageFromResponse, messageForCaughtError } from '../../lib/responseError';
 
 /**
  * Start button with blocking check
  */
-function StartButton({ operation, productionOrderId, onSuccess, onError }) {
+function StartActions({ operation, productionOrderId, onSuccess, onError, onSkipClick }) {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const pendingCheck = useRef(null);
+
+  // A check for a row that has gone away must not launch a new Start.
+  useEffect(() => () => pendingCheck.current?.abort(), []);
 
   const handleStart = async () => {
+    const check = new AbortController();
+    pendingCheck.current = check;
+    setError('');
     setLoading(true);
     try {
       // First check if operation can start (blocking issues)
       const checkRes = await fetch(
         `${API_URL}/api/v1/production-orders/${productionOrderId}/operations/${operation.id}/can-start`,
-        { credentials: "include" }
+        { credentials: 'include', signal: check.signal }
       );
 
-      if (checkRes.ok) {
-        const checkData = await checkRes.json();
-        if (!checkData.can_start) {
-          // Show blocking issues
-          const issues = checkData.blocking_issues || [];
-          const issueText = issues.map(i => `${i.product_sku}: need ${i.quantity_short} more`).join(', ');
-          onError?.(`Cannot start: ${issueText || 'Materials not available'}`);
-          setLoading(false);
-          return;
-        }
+      const checkFailure = 'Could not verify whether this operation can start';
+      if (!checkRes.ok) {
+        throw new Error(await errorMessageFromResponse(checkRes, checkFailure));
+      }
+      const checkData = await checkRes.json().catch(() => null);
+      if (check.signal.aborted) return;
+      if (typeof checkData?.can_start !== 'boolean') {
+        throw new Error(checkFailure);
+      }
+      if (!checkData.can_start) {
+        const issues = Array.isArray(checkData.blocking_issues) ? checkData.blocking_issues : [];
+        const shortages = issues
+          .filter(issue => issue?.product_sku && issue.quantity_short != null)
+          .map(issue => `${issue.product_sku} needs ${issue.quantity_short}${issue.unit ? ' ' + issue.unit : ''} more`)
+          .join(', ');
+        throw new Error(shortages || 'Materials not available');
       }
 
-      // Proceed with start
+      // Only the check is cancellable. Never retry a Start automatically.
+      pendingCheck.current = null;
       const res = await fetch(
         `${API_URL}/api/v1/production-orders/${productionOrderId}/operations/${operation.id}/start`,
         {
@@ -50,41 +66,55 @@ function StartButton({ operation, productionOrderId, onSuccess, onError }) {
       );
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.detail || 'Failed to start operation');
+        throw new Error(await errorMessageFromResponse(res, 'Failed to start operation', {
+          resource_id: 'Resource',
+        }));
       }
 
       onSuccess?.('Operation started');
     } catch (err) {
-      onError?.(err.message);
+      if (check.signal.aborted) return;
+      const message = messageForCaughtError(err, 'Failed to start operation');
+      setError(message);
+      onError?.(message);
     } finally {
+      pendingCheck.current = null;
       setLoading(false);
     }
   };
 
   return (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        handleStart();
-      }}
-      disabled={loading}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-[var(--orange)] text-white border border-transparent rounded-lg hover:bg-[var(--orange-press)] disabled:opacity-50 transition-colors"
-    >
-      {loading ? (
-        <>
-          <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></div>
-          Checking...
-        </>
-      ) : (
-        <>
-          <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
-            <path d="M6.3 2.841A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
-          </svg>
-          Start
-        </>
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleStart();
+        }}
+        disabled={loading}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-[var(--orange)] text-white border border-transparent rounded-lg hover:bg-[var(--orange-press)] disabled:opacity-50 transition-colors"
+      >
+        {loading ? (
+          <>
+            <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></div>
+            Checking...
+          </>
+        ) : (
+          <>
+            <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M6.3 2.841A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+            </svg>
+            Start
+          </>
+        )}
+      </button>
+      <SkipButton disabled={loading} onClick={() => onSkipClick?.(operation)} />
+      {error && (
+        <div role="alert" className="basis-full break-words text-sm text-[var(--status-red)]">
+          {error}
+        </div>
       )}
-    </button>
+    </>
   );
 }
 
@@ -113,9 +143,11 @@ function CompleteButton({ operation, onClick }) {
 /**
  * Skip button (opens modal)
  */
-function SkipButton({ onClick }) {
+function SkipButton({ onClick, disabled }) {
   return (
     <button
+      type="button"
+      disabled={disabled}
       onClick={(e) => {
         e.stopPropagation();
         onClick?.();
@@ -172,18 +204,17 @@ export default function OperationActions({
   }
 
   return (
-    <div className="flex items-center gap-2 mt-2">
+    <div className="flex flex-wrap items-center gap-2 mt-2">
       {/* Pending/Queued: Start and Skip */}
       {['pending', 'queued'].includes(status) && (
-        <>
-          <StartButton
-            operation={operation}
-            productionOrderId={productionOrderId}
-            onSuccess={onSuccess}
-            onError={onError}
-          />
-          <SkipButton onClick={() => onSkipClick?.(operation)} />
-        </>
+        <StartActions
+          key={`${productionOrderId}:${operation.id}`}
+          operation={operation}
+          productionOrderId={productionOrderId}
+          onSuccess={onSuccess}
+          onError={onError}
+          onSkipClick={onSkipClick}
+        />
       )}
 
       {/* Running: Complete and Scrap */}

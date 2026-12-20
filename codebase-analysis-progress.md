@@ -47,6 +47,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Validate the draft before PATCH, send decimal strings, and show 400/422 errors at the edited row. Other requests retain global notifications.
 - [Verification] 16 backend service tests, 33 Storybook tests and 1,045 frontend unit tests passed, including exact decimal range comparisons.
 
+### Item #6 — Production Start feedback
+
+- [x] [Status] Resolved on `fix/item6-production-start-errors`. This follows the sales order line validation finding in the frontend audit.
+- [Verified Bugs] A blocked check or rejected Start left the operator without an explanation. A failed HTTP check could still trigger a Start POST.
+- [UI/Backend Contract Mismatches] The availability response includes shortages and units. Start only read singular detail and missed Core field errors. The panel logged failures without displaying them.
+- [Recommended Fix] Show the reason beside the affected operation. Require a positive check before POST, discard abandoned checks and recheck on the next attempt.
+- [Verification] 9 backend operation API tests, 33 Storybook tests and 1,053 frontend unit tests passed, including 8 Start cases.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture
