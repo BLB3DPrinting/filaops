@@ -55,6 +55,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Show the reason beside the affected operation. Require a positive check before POST, discard abandoned checks and recheck on the next attempt.
 - [Verification] 9 backend operation API tests, 33 Storybook tests and 1,053 frontend unit tests passed, including 8 Start cases.
 
+### Item #7 — Dashboard recovery
+
+- [x] [Status] Resolved on `fix/item7-dashboard-recovery`. This follows Production Start in the frontend audit.
+- [Verified Bugs] Analytics kept its error after a successful retry. One failed Command Center request hid healthy sections. Refresh finished before the reads settled.
+- [UI/Backend Contract Mismatches] The three Command Center endpoints respond independently. A missing action list cannot establish that no work is pending.
+- [Recommended Fix] Clear the Analytics error on retry. Give each Command Center section its own loading, error and retry state. Await all refresh requests and ignore stale responses.
+- [Verification] 93 dashboard API tests, 33 Storybook tests and 1,060 frontend unit tests passed, including 7 recovery cases.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture

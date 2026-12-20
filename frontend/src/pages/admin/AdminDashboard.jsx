@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
+import { messageFromErrorBody, messageForCaughtError } from "../../lib/responseError";
 import { useFormatCurrency } from "../../hooks/useFormatCurrency";
 import StatCard from "../../components/StatCard";
 import RecentOrderRow from "../../components/dashboard/RecentOrderRow";
@@ -51,6 +52,7 @@ export default function AdminDashboard() {
 
   const fetchDashboardData = async () => {
     try {
+      setError(null);
       setLoading(true);
 
       const [summaryResult, ordersResult, posResult, invoiceSummaryResult] = await Promise.allSettled([
@@ -79,7 +81,7 @@ export default function AdminDashboard() {
         setInvoiceSummary(invoiceSummaryResult.value);
       }
     } catch (err) {
-      setError(err.message);
+      setError(messageFromErrorBody(err?.payload) || messageForCaughtError(err, "Could not load dashboard"));
     } finally {
       setLoading(false);
     }

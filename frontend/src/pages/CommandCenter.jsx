@@ -124,7 +124,7 @@ function AllClearState() {
  */
 function ErrorState({ message, onRetry }) {
   return (
-    <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-8 text-center">
+    <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-lg p-8 text-center">
       <svg className="w-12 h-12 text-red-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
       </svg>
@@ -162,8 +162,7 @@ export default function CommandCenter() {
     actionItems,
     summary,
     resources,
-    loading,
-    error,
+    sections: { actions, today: todayStats, machines },
     refetch
   } = useCommandCenter(true, 60000); // Auto-refresh every 60s
 
@@ -245,8 +244,11 @@ export default function CommandCenter() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), refreshSuggestions()]);
-    setTimeout(() => setRefreshing(false), 500);
+    try {
+      await Promise.all([refetch(), refreshSuggestions()]);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleMachineClick = (resource) => {
@@ -320,9 +322,6 @@ export default function CommandCenter() {
         </div>
       </div>
 
-      {error ? (
-        <ErrorState message={error} onRetry={refetch} />
-      ) : (
         <div className="space-y-8">
           {/* Summary Stats */}
           <section>
@@ -332,7 +331,9 @@ export default function CommandCenter() {
               </svg>
               Today's Summary
             </h2>
-            {loading ? (
+            {todayStats.error ? (
+              <ErrorState message={todayStats.error} onRetry={todayStats.refetch} />
+            ) : todayStats.loading ? (
               <SummarySkeleton />
             ) : (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -379,7 +380,9 @@ export default function CommandCenter() {
                 </span>
               )}
             </h2>
-            {loading ? (
+            {actions.error ? (
+              <ErrorState message={actions.error} onRetry={actions.refetch} />
+            ) : actions.loading ? (
               <ActionItemsSkeleton />
             ) : actionCount === 0 ? (
               <AllClearState />
@@ -407,7 +410,9 @@ export default function CommandCenter() {
                 </span>
               )}
             </h2>
-            {loading ? (
+            {machines.error ? (
+              <ErrorState message={machines.error} onRetry={machines.refetch} />
+            ) : machines.loading ? (
               <div className="bg-[var(--color-surface-raised,theme(colors.gray.800))] rounded-lg p-8 animate-pulse">
                 <div className="grid grid-cols-4 gap-4">
                   {[1, 2, 3, 4].map((i) => (
@@ -426,7 +431,6 @@ export default function CommandCenter() {
             )}
           </section>
         </div>
-      )}
 
       {/* OperationSchedulerModal — opened from DispatchChip "Pick different…" */}
       {schedulerModal.isOpen && (
