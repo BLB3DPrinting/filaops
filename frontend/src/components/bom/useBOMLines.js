@@ -9,14 +9,6 @@ export default function useBOMLines({ bom, toast, onUpdate }) {
   const [lines, setLines] = useState(bom.lines || []);
   const [loading, setLoading] = useState(false);
   const [editingLine, setEditingLine] = useState(null);
-  const [newLine, setNewLine] = useState({
-    component_id: "",
-    quantity: "1",
-    unit: "",
-    sequence: "",
-    scrap_factor: "0",
-    notes: "",
-  });
   const [showAddLine, setShowAddLine] = useState(false);
   const [products, setProducts] = useState([]);
   const [uoms, setUoms] = useState([]);
@@ -105,7 +97,7 @@ export default function useBOMLines({ bom, toast, onUpdate }) {
 
   // ─── Line CRUD ──────────────────────────────────────────────
 
-  async function handleAddLine() {
+  async function handleAddLine(newLine) {
     if (!newLine.component_id) return;
 
     setLoading(true);
@@ -127,16 +119,9 @@ export default function useBOMLines({ bom, toast, onUpdate }) {
       if (res.ok) {
         const addedLine = await res.json();
         setLines([...lines, addedLine]);
-        setNewLine({
-          component_id: "",
-          quantity: "1",
-          unit: "",
-          sequence: "",
-          scrap_factor: "0",
-          notes: "",
-        });
         setShowAddLine(false);
         onUpdate();
+        return true;
       } else {
         const errorData = await res.json();
         toast.error(
@@ -222,8 +207,6 @@ export default function useBOMLines({ bom, toast, onUpdate }) {
     loading,
     editingLine,
     setEditingLine,
-    newLine,
-    setNewLine,
     showAddLine,
     setShowAddLine,
     products,

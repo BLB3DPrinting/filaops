@@ -194,17 +194,15 @@ export default function BOMDetailView({
       />
 
       {/* Add Line Form */}
-      {bomLines.showAddLine && (
-        <BOMAddLineForm
-          newLine={bomLines.newLine}
-          setNewLine={bomLines.setNewLine}
-          products={bomLines.products}
-          uoms={bomLines.uoms}
-          loading={bomLines.loading}
-          onAddLine={bomLines.handleAddLine}
-          onCancel={() => bomLines.setShowAddLine(false)}
-        />
-      )}
+      <BOMAddLineForm
+        key={bom.id}
+        visible={bomLines.showAddLine}
+        products={bomLines.products}
+        uoms={bomLines.uoms}
+        loading={bomLines.loading}
+        onAddLine={bomLines.handleAddLine}
+        onCancel={() => bomLines.setShowAddLine(false)}
+      />
 
       <div className="flex justify-end pt-4 border-t border-gray-800">
         <button
