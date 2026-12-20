@@ -1,18 +1,31 @@
+import { useState } from "react";
 import SearchableSelect from "../SearchableSelect";
+
+const EMPTY_LINE = {
+  component_id: "",
+  quantity: "1",
+  unit: "",
+  sequence: "",
+  scrap_factor: "0",
+  notes: "",
+};
 
 /**
  * BOMAddLineForm - Form for adding a new component to a BOM.
  * Includes product search, quantity, unit override, scrap factor, and notes.
  */
 export default function BOMAddLineForm({
-  newLine,
-  setNewLine,
+  visible,
   products,
   uoms,
   loading,
   onAddLine,
   onCancel,
 }) {
+  // Keep the draft across cancel/reopen without rerendering the BOM on each edit.
+  const [newLine, setNewLine] = useState(EMPTY_LINE);
+  if (!visible) return null;
+
   const selectedProduct = products.find(
     (p) => String(p.id) === String(newLine.component_id)
   );
@@ -141,7 +154,9 @@ export default function BOMAddLineForm({
       </div>
       <div className="flex gap-2">
         <button
-          onClick={onAddLine}
+          onClick={async () => {
+            if (await onAddLine(newLine)) setNewLine(EMPTY_LINE);
+          }}
           disabled={loading || !newLine.component_id}
           className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
         >

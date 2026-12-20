@@ -71,6 +71,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Keep the draft in a ref and restore it when the input remounts. Reuse formatters for each precision within the current currency and locale.
 - [Verification] Zero formatting calls while typing. Two formatters for 100 values at two precisions. 124 Items API tests, 33 Storybook tests and 1,070 frontend unit tests passed on the final runs.
 
+### Item #9 — BOM component draft performance
+
+- [x] [Status] Resolved on `fix/item9-bom-draft-performance`.
+- [Verified Bugs] Editing a component quantity in BOMDetailView triggered 240 currency formatting calls for 120 unchanged lines because the parent owned the draft.
+- [UI/Backend Contract Mismatches] None found. The add-line POST payload is unchanged.
+- [Recommended Fix] Keep the draft in BOMAddLineForm and submit its current values to useBOMLines. Preserve edits on cancel or failure and reset after success.
+- [Verification] Zero currency formatting calls and zero routing editor renders during a quantity edit. 75 BOM API tests, 33 Storybook tests and 1,072 frontend unit tests passed.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture
