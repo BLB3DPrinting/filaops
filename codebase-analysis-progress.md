@@ -61,7 +61,7 @@ Branch: `codex/codebase-analysis`
 - [Verified Bugs] Analytics kept its error after a successful retry. One failed Command Center request hid healthy sections. Refresh finished before the reads settled.
 - [UI/Backend Contract Mismatches] The three Command Center endpoints respond independently. A missing action list cannot establish that no work is pending.
 - [Recommended Fix] Clear the Analytics error on retry. Give each Command Center section its own loading, error and retry state. Await all refresh requests and ignore stale responses.
-- [Verification] 93 dashboard API tests, 33 Storybook tests and 1,060 frontend unit tests passed, including 7 recovery cases.
+- [Verification] 93 dashboard API tests, 33 Storybook tests and 1,064 frontend unit tests passed, including 11 recovery cases.
 
 ### Analysis phases
 

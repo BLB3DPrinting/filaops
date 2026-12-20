@@ -27,16 +27,54 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it('restores Analytics when a failed summary succeeds on retry', async () => {
+it('restores Analytics and the sales trend after a failed summary and trend', async () => {
   const summary = vi.fn()
     .mockRejectedValueOnce({ status: 422, message: 'Request validation failed' })
     .mockResolvedValueOnce({ quotes: { pending: 17 } });
-  api.get.mockImplementation(async path => path.endsWith('/dashboard/summary') ? summary() : []);
+  const trend = vi.fn().mockRejectedValueOnce(new Error('Trend failed')).mockResolvedValueOnce({});
+  api.get.mockImplementation(async path => {
+    if (path.endsWith('/dashboard/summary')) return summary();
+    if (path.includes('/sales-trend?period=MTD')) return trend();
+    return [];
+  });
   render(<MemoryRouter><AdminDashboard /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
   expect(await screen.findByRole('heading', { name: 'Analytics' })).toBeInTheDocument();
   expect(screen.queryByText('Error loading dashboard')).toBeNull();
   expect(summary).toHaveBeenCalledTimes(2);
+  expect(trend).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['recent-orders', 'No recent orders'],
+  ['purchase-orders', 'No pending purchase orders'],
+  ['invoices/summary', 'No overdue invoices'],
+])('does not show a failed %s request as empty data', async (path, emptyText) => {
+  api.get.mockImplementation(async url => {
+    if (url.includes(path)) throw new Error('Read failed');
+    return [];
+  });
+  render(<MemoryRouter><AdminDashboard /></MemoryRouter>);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Read failed');
+  expect(screen.queryByText(emptyText)).toBeNull();
+  api.get.mockClear().mockResolvedValue([]);
+  fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+  expect(await screen.findByText(emptyText)).toBeInTheDocument();
+  expect(api.get).toHaveBeenCalledTimes(1);
+});
+
+it('lets a slow machine read finish before polling it again', async () => {
+  vi.useFakeTimers();
+  const pending = Promise.withResolvers();
+  request.mockImplementation(async url => url.endsWith('/resources') ? pending.promise : ok());
+  render(<MemoryRouter><CommandCenter /></MemoryRouter>);
+  await act(async () => vi.advanceTimersByTimeAsync(40000));
+  const machineReads = () => request.mock.calls.filter(([url]) => url.endsWith('/resources'));
+  expect(machineReads()).toHaveLength(1);
+  await act(async () => pending.resolve(ok()));
+  expect(screen.getByText('No resources configured')).toBeInTheDocument();
+  await act(async () => vi.advanceTimersByTimeAsync(20000));
+  expect(machineReads()).toHaveLength(2);
 });
 
 it.each([

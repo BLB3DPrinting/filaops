@@ -8,33 +8,44 @@ const validSection = {
   resources: data => Array.isArray(data?.resources),
 };
 
+async function fetchSection(path) {
+  if (!localStorage.getItem('adminUser')) throw new Error('Not authenticated');
+  const res = await fetch(`${API_URL}/api/v1/command-center/${path}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error(await errorMessageFromResponse(res, 'Could not load data'));
+  const data = await res.json().catch(() => null);
+  if (!validSection[path](data)) throw new Error('Unexpected response. Try again.');
+  return data;
+}
+
 // Each section owns its reads. A slow poll must not overwrite a newer retry.
 function useSection(path, autoRefresh, refreshInterval) {
   const [state, setState] = useState({ data: null, loading: true, error: null });
-  const latest = useRef(0);
+  const latest = useRef(null);
 
   const load = useCallback(async () => {
-    const request = ++latest.current;
+    const request = Symbol();
+    latest.current = request;
     try {
-      if (!localStorage.getItem('adminUser')) throw new Error('Not authenticated');
-      const res = await fetch(`${API_URL}/api/v1/command-center/${path}`, {
-        credentials: 'include',
-      });
-      if (!res.ok) throw new Error(await errorMessageFromResponse(res, 'Could not load data'));
-      const data = await res.json().catch(() => null);
-      if (!validSection[path](data)) throw new Error('Unexpected response. Try again.');
+      const data = await fetchSection(path);
       if (request === latest.current) setState({ data, loading: false, error: null });
     } catch (err) {
       if (request === latest.current) {
         setState({ data: null, loading: false, error: messageForCaughtError(err) });
       }
+    } finally {
+      if (request === latest.current) latest.current = null;
     }
   }, [path]);
 
   useEffect(() => {
     load();
     if (autoRefresh && refreshInterval > 0) {
-      const timer = setInterval(load, refreshInterval);
+      const timer = setInterval(() => {
+        // Polls yield to pending reads. Manual refresh can still supersede them.
+        if (!latest.current) load();
+      }, refreshInterval);
       return () => clearInterval(timer);
     }
   }, [load, autoRefresh, refreshInterval]);
