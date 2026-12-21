@@ -18,7 +18,8 @@ import posixpath
 from pathlib import PurePosixPath
 
 import pytest
-import yaml
+
+from tests.unit.compose_yaml import load_compose
 
 from tests.unit.test_compose_db_port_binding import REPO_ROOT, _compose_files
 
@@ -136,7 +137,7 @@ def test_stock_compose_backend_is_checked():
     """Guard the detector: if it stopped recognising the stock backend
     service, the check below would pass without checking anything."""
     compose_file = REPO_ROOT / "docker-compose.yml"
-    services = yaml.safe_load(compose_file.read_text(encoding="utf-8"))["services"]
+    services = load_compose(compose_file.read_text(encoding="utf-8"))["services"]
     checked = {name for name, svc in services.items() if _runs_backend(svc or {}, compose_file)}
     assert checked == {"backend"}
 
@@ -147,7 +148,7 @@ def test_stock_compose_backend_is_checked():
     ids=lambda p: p.relative_to(REPO_ROOT).as_posix(),
 )
 def test_backend_config_dir_is_persisted(compose_file):
-    config = yaml.safe_load(compose_file.read_text(encoding="utf-8")) or {}
+    config = load_compose(compose_file.read_text(encoding="utf-8")) or {}
     top_level_volumes = config.get("volumes") or {}
     problems = []
     for name, service in (config.get("services") or {}).items():
