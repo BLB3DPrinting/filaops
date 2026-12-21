@@ -143,6 +143,16 @@ jobs:
           name: Test repository hardening
           command: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_blocked_strings -v
 
+  core-pr-checklist:
+    executor: python-312
+    steps:
+      - checkout
+      - run:
+          name: Check pull request description and declarations
+          command: |
+            python -m unittest scripts.ci.test_pr_checklist
+            python scripts/ci/check_pr_checklist.py
+
   # Dependency audit gate: high/critical findings block; unclassified findings
   # fail closed rather than being silently ignored.
   core-dependency-audit:
@@ -440,6 +450,7 @@ workflows:
             - codeql-python
             - codeql-javascript-typescript
       - core-guardrails
+      - core-pr-checklist
       - core-dependency-audit
       - core-version-parity
       - core-diff
