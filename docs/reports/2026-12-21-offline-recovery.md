@@ -34,6 +34,18 @@ The private artifact interface was unavailable.
    isolated clean install and server override checks in candidate validation.
    Confirm the migration number is still available before merge.
 
+## PR 1146 follow-up
+
+The server overlay uses Compose sequence tags. Both static checks now use a
+local SafeLoader subclass. Unknown tags still fail. A regression test checks
+that the loader preserves published ports and leaves the global loader alone.
+
+- Review 5007592168. Both login paths recheck the authenticated hash under
+  a row lock before writing an upgrade. A stale password cannot replace a
+  committed recovery. The regression simulates a newer database value.
+- Review 5007592183. Enrollment upgrades a legacy hash under the existing
+  row lock before binding the code. A regression covers the next login.
+
 ## Checks
 
 All tests ran against the working tree. Backend tests used isolated PostgreSQL

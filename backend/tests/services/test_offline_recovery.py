@@ -144,3 +144,33 @@ def test_console_requires_terminal(monkeypatch):
     with pytest.raises(SystemExit) as stop:
         admin_recovery.main()
     assert stop.value.code == 2
+
+
+def test_enrollment_survives_legacy_login(db, owner):
+    import bcrypt
+    from app.core.security import needs_rehash
+    from app.services.login_password import upgrade_login_hash
+
+    user, password = owner
+    user.password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    db.flush()
+    code = enroll(db, user.email, password)
+    assert not needs_rehash(password, user.password_hash)
+    assert upgrade_login_hash(db, user, password)
+    recover(db, user.email, code, secret())
+
+
+def test_stale_login_cannot_overwrite_reset(db, owner):
+    import bcrypt
+    from app.services.login_password import upgrade_login_hash
+
+    user, password = owner
+    user.password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    db.flush()
+    replacement = hash_password(secret())
+    db.query(User).filter_by(id=user.id).update(
+        {"password_hash": replacement}, synchronize_session=False
+    )
+    assert not upgrade_login_hash(db, user, password)
+    db.refresh(user)
+    assert user.password_hash == replacement

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.limiter import limiter
 
 from app.db.session import get_db
+from app.services.login_password import upgrade_login_hash
 from app.models.user import User, RefreshToken, PasswordResetRequest
 from app.schemas.auth import (
     UserRegister,
@@ -38,7 +39,6 @@ from app.services.email_service import email_service
 from app.core.security import (
     hash_password,
     verify_password,
-    needs_rehash,
     create_access_token,
     create_refresh_token,
     get_user_from_token,
@@ -215,8 +215,8 @@ async def login_user(
         # Transparent rehash: upgrade legacy bcrypt hashes to SHA-256 pre-hash
         # Keep the generation that authenticated this login across commits.
         epoch = user.session_epoch
-        if needs_rehash(form_data.password, user.password_hash):  # type: ignore[arg-type]
-            user.password_hash = hash_password(form_data.password)  # type: ignore[assignment]
+        if not upgrade_login_hash(db, user, form_data.password):
+            raise HTTPException(status_code=401, detail="Incorrect email or password")
 
         # Update last login timestamp
         user.last_login_at = datetime.now(timezone.utc)  # type: ignore[assignment]
@@ -437,8 +437,8 @@ async def login_portal_customer(
     # Transparent rehash (matches /auth/login)
     # Keep the generation that authenticated this login across commits.
     epoch = user.session_epoch
-    if needs_rehash(body.password, user.password_hash):  # type: ignore[arg-type]
-        user.password_hash = hash_password(body.password)  # type: ignore[assignment]
+    if not upgrade_login_hash(db, user, body.password):
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
 
     user.last_login_at = datetime.now(timezone.utc)  # type: ignore[assignment]
     db.commit()

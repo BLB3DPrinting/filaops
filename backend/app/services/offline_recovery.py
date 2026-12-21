@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password, validate_password_strength, verify_password
+from app.core.security import hash_password, needs_rehash, validate_password_strength, verify_password
 from app.models.user import PasswordResetRequest, RefreshToken, User
 
 from app.logging_config import audit_log
@@ -38,6 +38,9 @@ def enroll(db: Session, email: str, password: str) -> str:
     user = _lock(db, email)
     if not verify_password(password, user.password_hash):
         raise RecoveryDenied
+    # Bind to the permanent hash while holding the account lock.
+    if needs_rehash(password, user.password_hash):
+        user.password_hash = hash_password(password)
     code = secrets.token_urlsafe(32)
     user.recovery_digest = _digest(user, code)
     user.recovery_expires_at = _now() + timedelta(days=365)
