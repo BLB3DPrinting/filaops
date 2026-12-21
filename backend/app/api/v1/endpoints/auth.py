@@ -838,7 +838,7 @@ async def approve_password_reset(
     # Find the reset request
     reset_request = db.query(PasswordResetRequest).filter(
         PasswordResetRequest.approval_token == body.approval_token
-    ).first()
+    ).populate_existing().with_for_update().first()
 
     if not reset_request:
         raise HTTPException(
@@ -932,7 +932,7 @@ async def deny_password_reset(
     # Find the reset request
     reset_request = db.query(PasswordResetRequest).filter(
         PasswordResetRequest.approval_token == body.approval_token
-    ).first()
+    ).populate_existing().with_for_update().first()
 
     if not reset_request:
         raise HTTPException(
@@ -1064,10 +1064,14 @@ async def complete_password_reset(
 
     Requires an approved reset token.
     """
-    # Find the reset request
+    # Match console recovery's lock order. Refresh cached state after waiting.
+    owner_id = db.query(PasswordResetRequest.user_id).filter(
+        PasswordResetRequest.token == reset_data.token
+    ).scalar_subquery()
+    user = db.query(User).filter(User.id == owner_id).populate_existing().with_for_update().first()
     reset_request = db.query(PasswordResetRequest).filter(
         PasswordResetRequest.token == reset_data.token
-    ).first()
+    ).populate_existing().with_for_update().first()
 
     if not reset_request:  # type: ignore[truthy-function]
         raise HTTPException(
@@ -1094,9 +1098,7 @@ async def complete_password_reset(
             detail="Reset token has expired. Please request a new password reset."
         )
 
-    # Get the user
-    user = db.query(User).filter(User.id == reset_request.user_id).first()
-    if not user:
+    if not user or user.id != reset_request.user_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"

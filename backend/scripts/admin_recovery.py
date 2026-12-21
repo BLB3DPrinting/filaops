@@ -22,7 +22,7 @@ def main():
         with SessionLocal() as db:
             if action == "enroll":
                 code = enroll(db, email, getpass("Current password: "))
-                print("Save this single-use code offline. It expires in 365 days.")
+                print("Save this single-use code offline. It expires in 365 days. Enroll again after changing your password or email address.")
                 print(code)
             else:
                 code = getpass("Recovery code: ").strip()

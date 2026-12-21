@@ -176,3 +176,103 @@ def test_stale_login_respects_concurrent_hash(db, owner, same_password):
     db.flush()
     db.refresh(user)
     assert user.password_hash == replacement
+
+
+@pytest.fixture
+def committed_owner(db):
+    """Independent PostgreSQL sessions need a committed, disposable account."""
+    from sqlalchemy.orm import Session
+
+    engine = db.get_bind().engine
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Requires PostgreSQL row locks")
+    email = secrets.token_hex(12) + "@example.com"
+    pw = secret()
+    with Session(engine) as setup:
+        user = User(email=email, password_hash=hash_password(pw),
+                    status="active", account_type="admin")
+        setup.add(user)
+        setup.flush()
+        uid = user.id
+        code = enroll(setup, email, pw)
+    try:
+        yield engine, uid, email, code
+    finally:
+        with Session(engine) as cleanup:
+            cleanup.query(PasswordResetRequest).filter_by(user_id=uid).delete()
+            cleanup.query(User).filter_by(id=uid).delete()
+            cleanup.commit()
+
+
+def test_concurrent_recovery_consumes_code_once(committed_owner):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    engine, uid, email, code = committed_owner
+    ready = Barrier(2, timeout=15)
+
+    def attempt(password):
+        with Session(engine) as session:
+            # Both transactions reach their first SQL statement before either proceeds.
+            event.listen(session.connection(), "before_cursor_execute",
+                         lambda *args: ready.wait(), once=True)
+            try:
+                recover(session, email, code, password)
+                return password
+            except RecoveryDenied:
+                return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt, [secret(), secret()]))
+    assert results.count(None) == 1
+    with Session(engine) as check:
+        user = check.get(User, uid)
+        assert user.recovery_digest is None
+        assert verify_password(next(p for p in results if p), user.password_hash)
+
+
+def test_recovery_before_completion_lock_expires_approved_reset(committed_owner):
+    import asyncio
+
+    from fastapi import HTTPException
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    from app.api.v1.endpoints.auth import complete_password_reset
+    from app.schemas.auth import PasswordResetComplete
+
+    engine, uid, email, code = committed_owner
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    token, new_password = secret(), secret()
+    with Session(engine) as setup:
+        setup.add(PasswordResetRequest(user_id=uid, token=token, approval_token=secret(),
+                                       status="approved", approved_at=now,
+                                       expires_at=now + timedelta(minutes=30)))
+        setup.commit()
+
+    with Session(engine) as completion:
+        # Retain stale ORM state while a second transaction commits recovery.
+        stale = completion.query(PasswordResetRequest).filter_by(token=token).one()
+        assert stale.status == "approved"
+        with Session(engine) as console:
+            recover(console, email, code, new_password)
+        locks = []
+
+        def record_locks(conn, cursor, statement, params, context, many):
+            if "FOR UPDATE" in statement:
+                locks.append(statement)
+
+        event.listen(completion.connection(), "before_cursor_execute", record_locks)
+        data = PasswordResetComplete(token=token, new_password=secret())
+        with pytest.raises(HTTPException) as denied:
+            asyncio.run(complete_password_reset(data, completion))
+        assert denied.value.status_code == 400
+        assert len(locks) >= 2
+        assert User.__tablename__ in locks[0]
+        assert PasswordResetRequest.__tablename__ in locks[1]
+    with Session(engine) as check:
+        assert check.query(PasswordResetRequest).filter_by(token=token).one().status == "expired"
+        assert verify_password(new_password, check.get(User, uid).password_hash)
