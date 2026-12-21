@@ -160,17 +160,19 @@ def test_enrollment_survives_legacy_login(db, owner):
     recover(db, user.email, code, secret())
 
 
-def test_stale_login_cannot_overwrite_reset(db, owner):
+@pytest.mark.parametrize("same_password", [False, True])
+def test_stale_login_respects_concurrent_hash(db, owner, same_password):
     import bcrypt
     from app.services.login_password import upgrade_login_hash
 
     user, password = owner
     user.password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
     db.flush()
-    replacement = hash_password(secret())
+    replacement = hash_password(password if same_password else secret())
     db.query(User).filter_by(id=user.id).update(
         {"password_hash": replacement}, synchronize_session=False
     )
-    assert not upgrade_login_hash(db, user, password)
+    assert upgrade_login_hash(db, user, password) is same_password
+    db.flush()
     db.refresh(user)
     assert user.password_hash == replacement

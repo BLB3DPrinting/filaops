@@ -46,6 +46,9 @@ that the loader preserves published ports and leaves the global loader alone.
 - Review 5007592183. Enrollment upgrades a legacy hash under the existing
   row lock before binding the code. A regression covers the next login.
 
+- Review 5007698843. Accept a concurrently upgraded password only if the
+  supplied password still matches. Keep the newer hash intact in both cases.
+
 ## Checks
 
 All tests ran against the working tree. Backend tests used isolated PostgreSQL
