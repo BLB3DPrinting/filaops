@@ -3,7 +3,7 @@ User model for customer portal authentication
 """
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Numeric
 from sqlalchemy.sql import text
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 from sqlalchemy.sql import func
 from app.db.base import Base
 
@@ -25,6 +25,10 @@ class User(Base):
 
     # Authentication
     email = Column(String(255), unique=True, nullable=False, index=True)
+    recovery_digest = deferred(Column(String(64), nullable=True))
+    recovery_expires_at = Column(DateTime(timezone=False), nullable=True)
+    session_epoch = Column(String(32), nullable=True)
+    offline_recovered_at = Column(DateTime(timezone=False), nullable=True)
     password_hash = Column(String(255), nullable=False)
     email_verified = Column(Boolean, default=False, nullable=False)
 

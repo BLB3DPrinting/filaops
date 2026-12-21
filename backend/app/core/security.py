@@ -130,7 +130,8 @@ def needs_rehash(plain_password: str, hashed_password: str) -> bool:
 
 def create_access_token(
     user_id: int,
-    expires_delta: Optional[timedelta] = None
+    expires_delta: Optional[timedelta] = None,
+    *, session_epoch: Optional[str] = None,
 ) -> str:
     """
     Create JWT access token for user authentication
@@ -156,13 +157,16 @@ def create_access_token(
         "jti": str(uuid.uuid4()),  # JWT ID (unique identifier)
     }
 
+    if session_epoch:
+        payload["session_epoch"] = session_epoch
     token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
     return token
 
 
 def create_refresh_token(
     user_id: int,
-    expires_delta: Optional[timedelta] = None
+    expires_delta: Optional[timedelta] = None,
+    *, session_epoch: Optional[str] = None,
 ) -> str:
     """
     Create JWT refresh token for token rotation
@@ -188,6 +192,8 @@ def create_refresh_token(
         "jti": str(uuid.uuid4()),  # JWT ID (unique identifier)
     }
 
+    if session_epoch:
+        payload["session_epoch"] = session_epoch
     token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
     return token
 
@@ -314,3 +320,9 @@ def clear_auth_cookies(response) -> None:
     """Clear auth cookies from a FastAPI Response."""
     response.delete_cookie("access_token", path="/api")
     response.delete_cookie("refresh_token", path="/api/v1/auth")
+
+
+def matches_session_epoch(token: str, epoch: Optional[str]) -> bool:
+    """An old token without a generation is valid only before the first recovery."""
+    payload = decode_token(token)
+    return payload is not None and payload.get("session_epoch") == epoch

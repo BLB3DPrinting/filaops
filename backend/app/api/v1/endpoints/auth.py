@@ -42,6 +42,7 @@ from app.core.security import (
     create_access_token,
     create_refresh_token,
     get_user_from_token,
+    matches_session_epoch,
     hash_refresh_token,
     set_auth_cookies,
     clear_auth_cookies,
@@ -212,6 +213,8 @@ async def login_user(
             )
 
         # Transparent rehash: upgrade legacy bcrypt hashes to SHA-256 pre-hash
+        # Keep the generation that authenticated this login across commits.
+        epoch = user.session_epoch
         if needs_rehash(form_data.password, user.password_hash):  # type: ignore[arg-type]
             user.password_hash = hash_password(form_data.password)  # type: ignore[assignment]
 
@@ -221,8 +224,8 @@ async def login_user(
         db.refresh(user)
 
         # Generate tokens
-        access_token = create_access_token(user.id)  # type: ignore[arg-type]
-        refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+        access_token = create_access_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
+        refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
 
         # Store refresh token in database
         token_hash = hash_refresh_token(refresh_token)
@@ -239,7 +242,7 @@ async def login_user(
             existing_token.revoked_at = datetime.now(timezone.utc)  # type: ignore[assignment]
             db.commit()
             # Generate new token to avoid collision
-            refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+            refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
             token_hash = hash_refresh_token(refresh_token)
             expires_at = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
 
@@ -432,6 +435,8 @@ async def login_portal_customer(
         )
 
     # Transparent rehash (matches /auth/login)
+    # Keep the generation that authenticated this login across commits.
+    epoch = user.session_epoch
     if needs_rehash(body.password, user.password_hash):  # type: ignore[arg-type]
         user.password_hash = hash_password(body.password)  # type: ignore[assignment]
 
@@ -439,8 +444,8 @@ async def login_portal_customer(
     db.commit()
     db.refresh(user)
 
-    access_token = create_access_token(user.id)  # type: ignore[arg-type]
-    refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+    access_token = create_access_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
+    refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
 
     token_hash = hash_refresh_token(refresh_token)
     expires_at = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
@@ -529,13 +534,17 @@ async def refresh_access_token(
     if not user or not user.is_active:
         raise credentials_exception
 
+    epoch = user.session_epoch
+    if not matches_session_epoch(raw_refresh_token, epoch):
+        raise credentials_exception
+
     # Revoke old refresh token
     stored_token.revoked = True  # type: ignore[assignment]
     stored_token.revoked_at = datetime.now(timezone.utc)  # type: ignore[assignment]
 
     # Generate new tokens
-    new_access_token = create_access_token(user.id)  # type: ignore[arg-type]
-    new_refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+    new_access_token = create_access_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
+    new_refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
 
     # Store new refresh token
     new_token_hash = hash_refresh_token(new_refresh_token)
