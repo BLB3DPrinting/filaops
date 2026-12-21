@@ -13,11 +13,16 @@ def incomplete(body: str) -> list[str]:
     current = None
     fence = None
     for line in body.splitlines():
+        if line.expandtabs(4).startswith("    ") and not comment:
+            continue
         line = line.strip()
         if fence:
             if line.startswith(fence) and not line.strip(fence[0]):
                 fence = None
             continue
+        # Keep literal comment delimiters inside single-line code spans inert.
+        if not comment and not line.startswith(("```", "~~~")):
+            line = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", "CODE", line)
         visible = ""
         while line:
             if comment:

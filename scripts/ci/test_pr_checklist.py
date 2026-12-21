@@ -25,6 +25,14 @@ class ChecklistTests(unittest.TestCase):
         for hidden in ("<!--\n{}\n-->", "~~~\n{}\n~~~"):
             self.assertEqual(incomplete(hidden.format("## Summary\nExample")), incomplete(""))
 
+    def test_markdown_examples(self):
+        import textwrap
+
+        for indent in ("    ", "\t"):
+            self.assertEqual(incomplete(textwrap.indent(self.body, indent)), incomplete(""))
+        for span in ("`<!--`", "``<!--``"):
+            self.assertFalse(incomplete(self.body.replace("Example", "Handle " + span)))
+
     def test_applicability(self):
         for label in ("API endpoint tested", "No PRO code in core changes"):
             for suffix in ("", " - N/A:", " - N/A: documentation only"):
