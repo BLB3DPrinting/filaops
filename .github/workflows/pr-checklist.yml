@@ -1,0 +1,79 @@
+name: PR checklist
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  checklist:
+    name: PR description and checklist
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Read event data only. Never interpolate PR text into a shell script.
+      - name: Check required sections and declarations
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+              body = json.load(event)["pull_request"]["body"] or ""
+
+          body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+          sections = {}
+          current = None
+          fence = None
+          for line in body.splitlines():
+              line = line.strip()
+              if fence:
+                  if line.startswith(fence) and not line.strip(fence[0]):
+                      fence = None
+                  continue
+              marker = re.match(r"^`{3,}|^~{3,}", line)
+              if marker:
+                  fence = marker.group()
+              elif line.startswith("## "):
+                  current = line[3:].strip().casefold()
+                  sections.setdefault(current, [])
+              elif current and line.strip("-* "):
+                  sections[current].append(line)
+
+          missing = []
+          for heading in ("Summary", "Related Issues", "Changes"):
+              if not sections.get(heading.casefold()):
+                  missing.append(heading)
+
+          tests = [
+              "Manual browser validation (eyes and mouse)",
+              "API endpoint tested",
+              "Fresh database tested",
+              "Tested on Windows (if backend/seed changes)",
+          ]
+          declarations = [
+              "No secrets or business data committed",
+              "No PRO code in core changes",
+              "No code copied from outside sources",
+          ]
+          for label in tests + declarations:
+              section = "testing" if label in tests[:3] else "checklist"
+              item = r"^[-*] \[([ xX])\] " + re.escape(label) + r"(?:\s+(.*))?$"
+              matches = [m for line in sections.get(section, [])
+                         if (m := re.fullmatch(item, line))]
+              if len(matches) == 1:
+                  mark, note = matches[0].groups()
+                  if mark.lower() == "x":
+                      continue
+                  if label in tests and re.fullmatch(r"- N/A: \S.*", note or "", re.I):
+                      continue
+              missing.append(label)
+
+          if missing:
+              for label in missing:
+                  print(f"::error::Complete the PR template item: {label}")
+              raise SystemExit(1)
+          print("Template complete. Reviewers must verify the evidence.")
