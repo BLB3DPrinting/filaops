@@ -19,7 +19,7 @@ def net(db, source, source_id):
             .join(GLJournalEntryLine, GLJournalEntryLine.account_id == GLAccount.id)
             .join(GLJournalEntry, GLJournalEntry.id == GLJournalEntryLine.journal_entry_id)
             .filter(GLJournalEntry.source_type == source, GLJournalEntry.source_id == source_id,
-                    GLJournalEntry.status != "voided").all())
+                    GLJournalEntry.status == "posted").all())
     for code, debit, credit in rows:
         totals[code] += (debit or Decimal(0)) - (credit or Decimal(0))
     assert sum(totals.values()) == 0
@@ -95,6 +95,11 @@ def test_paid_shipment_reconciles_once_invoiced(db, client, make_product, make_s
     ship_order(db, order.id, 1, "test@example.com")
     db.flush()
     invoice = db.query(Invoice).filter_by(sales_order_id=order.id).one_or_none()
+    balance = db.query(Inventory).filter_by(product_id=product.id, location_id=loc.id).one()
+    assert balance.on_hand_quantity == Decimal("2")
+    shipment = net(db, "sales_order", order.id)
+    assert shipment["5000"] == Decimal("18.50")
+    assert shipment["1220"] == Decimal("-18.50")
     # Exercise the existing manual invoice path after payment and shipment.
     if invoice is None:
         invoice = create_invoice(db, order.id)
