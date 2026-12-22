@@ -148,3 +148,10 @@ Status: Complete
 - Current git status before final checks included pre-existing untracked `.claire/`; leave it untouched.
 - This session intentionally did not change application code.
 - If continuing into implementation, pick one recommendation and claim only the files involved before editing.
+
+## 2026-12-22 | Core release review
+
+- [Status] Candidate on hold. See [verification report](docs/reports/2026-12-22-release-450.md).
+- [Verified Bugs] Completion received a kit with four pending issues. A prepaid shipment lacked an invoice and revenue entry.
+- [UI/Backend Contract Mismatches] Paid and shipped status alone does not establish ledger revenue.
+- [Recommended Fix] Confirm stock location and invoice policies before changing either workflow.
