@@ -5,42 +5,47 @@ import os
 import re
 import urllib.request
 
+from markdown_it import MarkdownIt
+
+
+def _sections(body: str) -> dict[str, list[str]]:
+    """Use Markdown block structure to separate list items from examples."""
+    sections: dict[str, list[str]] = {}
+    current = None
+    quoted = 0
+    tokens = MarkdownIt("commonmark").parse(body)
+    for index, token in enumerate(tokens):
+        if token.type == "blockquote_open":
+            quoted += 1
+        elif token.type == "blockquote_close":
+            quoted -= 1
+        if quoted or token.type != "inline":
+            continue
+
+        parent = tokens[index - 1]
+        if parent.type == "heading_open" and parent.level == 0:
+            if parent.tag in ("h1", "h2"):
+                current = None
+            if parent.tag == "h2":
+                current = token.content.strip().casefold()
+                sections.setdefault(current, [])
+            continue
+        if not current or parent.type != "paragraph_open":
+            continue
+
+        # Only the first paragraph of a real list item can declare a check.
+        if current in ("testing", "checklist"):
+            if index >= 2 and tokens[index - 2].type == "list_item_open":
+                sections[current].append(token.content.partition("\n")[0].strip())
+        elif any(child.type in ("text", "code_inline") and child.content.strip()
+                 for child in token.children or []):
+            sections[current].append(token.content)
+    return sections
+
 
 def incomplete(body: str) -> list[str]:
     """Check declarations only. Reviewers verify whether they are accurate."""
-    comment = False
-    sections = {}
-    current = None
-    fence = None
-    for line in body.splitlines():
-        if line.expandtabs(4).startswith("    ") and not comment:
-            continue
-        line = line.strip()
-        if fence:
-            if line.startswith(fence) and not line.strip(fence[0]):
-                fence = None
-            continue
-        # Keep literal comment delimiters inside single-line code spans inert.
-        if not comment and not line.startswith(("```", "~~~")):
-            line = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", "CODE", line)
-        visible = ""
-        while line:
-            if comment:
-                _, end, line = line.partition("-->")
-                comment = not end
-            else:
-                prefix, start, line = line.partition("<!--")
-                visible += prefix
-                comment = bool(start)
-        line = visible.strip()
-        marker = re.match(r"^`{3,}|^~{3,}", line)
-        if marker:
-            fence = marker.group()
-        elif line.startswith("## "):
-            current = line[3:].strip().casefold()
-            sections.setdefault(current, [])
-        elif current and line.strip("-* "):
-            sections[current].append(line)
+    sections = _sections(body)
 
     missing = []
     for heading in ("Summary", "Related Issues", "Changes"):
@@ -60,7 +65,7 @@ def incomplete(body: str) -> list[str]:
     ]
     for label in tests + declarations:
         section = "testing" if label in tests[:3] else "checklist"
-        item = r"^[-*] \[([ xX])\] " + re.escape(label) + r"(?:\s+(.*))?$"
+        item = r"^\[([ xX])\] " + re.escape(label) + r"(?:\s+(.*))?$"
         matches = [m for line in sections.get(section, [])
                    if (m := re.fullmatch(item, line))]
         if len(matches) == 1:

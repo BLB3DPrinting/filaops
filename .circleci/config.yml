@@ -150,6 +150,7 @@ jobs:
       - run:
           name: Check pull request description and declarations
           command: |
+            python -m pip install --disable-pip-version-check --only-binary=:all: markdown-it-py==4.4.0 mdurl==0.1.2
             python -m unittest scripts.ci.test_pr_checklist
             python scripts/ci/check_pr_checklist.py
 

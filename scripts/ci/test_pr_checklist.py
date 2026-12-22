@@ -33,6 +33,30 @@ class ChecklistTests(unittest.TestCase):
         for span in ("`<!--`", "``<!--``"):
             self.assertFalse(incomplete(self.body.replace("Example", "Handle " + span)))
 
+    def test_nested_items_and_indented_code(self):
+        item = "- [x] API endpoint tested"
+        for prefix in ("- API checks", "1. API checks"):
+            nested = self.body.replace(item, prefix + "\n    " + item)
+            self.assertEqual(incomplete(nested), [])
+            unchecked = nested.replace(item, item.replace("[x]", "[ ]"))
+            self.assertEqual(incomplete(unchecked), ["API endpoint tested"])
+        for example in ("\n    " + item + "\n", "> " + item, "- `[x] API endpoint tested`"):
+            body = self.body.replace(item, "").replace("## Testing", "## Testing\n" + example)
+            self.assertEqual(incomplete(body), ["API endpoint tested"])
+
+    def test_comment_and_code_span_boundaries(self):
+        for example in ("<!-- See `notes --> Use `details` below.",
+                        "See <!-- `notes --> Use `details` below.",
+                        "Handle `<!--` and <!-- ` --> continue."):
+            body = self.body.replace("## Testing", example + "\n\n## Testing")
+            self.assertEqual(incomplete(body), [])
+
+    def test_comment_marker_in_fence_info(self):
+        for fence in ("```", "~~~"):
+            block = f"{fence}html <!-- example\n## Testing\n- [x] API endpoint tested\n{fence}"
+            body = self.body.replace("## Testing", block + "\n\n## Testing")
+            self.assertEqual(incomplete(body), [])
+
     def test_applicability(self):
         for label in ("API endpoint tested", "No PRO code in core changes"):
             for suffix in ("", " - N/A:", " - N/A: documentation only"):
