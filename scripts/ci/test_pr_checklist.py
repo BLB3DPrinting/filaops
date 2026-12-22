@@ -57,6 +57,19 @@ class ChecklistTests(unittest.TestCase):
             body = self.body.replace("## Testing", block + "\n\n## Testing")
             self.assertEqual(incomplete(body), [])
 
+    def test_visible_checklist_text(self):
+        item = "[x] API endpoint tested"
+        for replacement, valid in (
+            (item + "<!-- note -->", True),
+            ("[ ] API endpoint tested - N/A: <!-- explain here -->", False),
+            ("[ ] API endpoint tested - N/A: <!-- note --> no API changes", True),
+            ("`[x] API endpoint tested`<!-- note -->", False),
+            ("[ ] API endpoint tested - N/A: <span></span>", False),
+        ):
+            with self.subTest(replacement=replacement):
+                body = self.body.replace(item, replacement)
+                self.assertEqual(incomplete(body), [] if valid else ["API endpoint tested"])
+
     def test_applicability(self):
         for label in ("API endpoint tested", "No PRO code in core changes"):
             for suffix in ("", " - N/A:", " - N/A: documentation only"):

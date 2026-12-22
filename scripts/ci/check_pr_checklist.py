@@ -8,6 +8,19 @@ import urllib.request
 from markdown_it import MarkdownIt
 
 
+def _item_text(children) -> str:
+    """Match visible first-line text without turning code examples into checks."""
+    parts = []
+    for child in children:
+        if child.type in ("softbreak", "hardbreak"):
+            break
+        if child.type == "text":
+            parts.append(child.content)
+        elif child.type == "code_inline":
+            parts.append(f"`{child.content}`")
+    return "".join(parts).strip()
+
+
 def _sections(body: str) -> dict[str, list[str]]:
     """Use Markdown block structure to separate list items from examples."""
     sections: dict[str, list[str]] = {}
@@ -36,7 +49,7 @@ def _sections(body: str) -> dict[str, list[str]]:
         # Only the first paragraph of a real list item can declare a check.
         if current in ("testing", "checklist"):
             if index >= 2 and tokens[index - 2].type == "list_item_open":
-                sections[current].append(token.content.partition("\n")[0].strip())
+                sections[current].append(_item_text(token.children or []))
         elif any(child.type in ("text", "code_inline") and child.content.strip()
                  for child in token.children or []):
             sections[current].append(token.content)
@@ -72,7 +85,7 @@ def incomplete(body: str) -> list[str]:
             mark, note = matches[0].groups()
             if mark.lower() == "x":
                 continue
-            if label in tests and re.fullmatch(r"- N/A: \S.*", note or "", re.I):
+            if label in tests and re.fullmatch(r"- N/A:\s+\S.*", note or "", re.I):
                 continue
         missing.append(label)
 
