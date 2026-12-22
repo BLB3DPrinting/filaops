@@ -141,7 +141,9 @@ jobs:
       - checkout
       - run:
           name: Test repository hardening
-          command: python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_blocked_strings -v
+          command: |
+            python -m pip install --disable-pip-version-check packaging==26.4
+            python -m unittest scripts.ci.test_guardrail_policy scripts.ci.test_workflow_hardening scripts.ci.test_audit_severity scripts.ci.test_check_blocked_strings -v
 
   # Dependency audit gate: high/critical findings block; unclassified findings
   # fail closed rather than being silently ignored.
@@ -153,13 +155,13 @@ jobs:
           name: Audit Python dependencies
           command: |
             cd backend
-            python -m pip install --disable-pip-version-check pip-audit
+            python -m pip install --disable-pip-version-check pip-audit packaging==26.4
             set +e
             python -m pip_audit --strict --requirement requirements.txt --format cyclonedx-json --output pip-audit.json
             audit_exit=$?
             set -e
             if [ "$audit_exit" -gt 1 ]; then exit "$audit_exit"; fi
-            python ../scripts/ci/check_audit_severity.py pip pip-audit.json
+            python ../scripts/ci/check_audit_severity.py pip pip-audit.json --github-reviewed
       - run:
           name: Audit JavaScript dependencies
           command: |
