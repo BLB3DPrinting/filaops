@@ -70,6 +70,15 @@ class ChecklistTests(unittest.TestCase):
                 body = self.body.replace(item, replacement)
                 self.assertEqual(incomplete(body), [] if valid else ["API endpoint tested"])
 
+    def test_checkbox_requires_literal_marker(self):
+        item = "[x] API endpoint tested"
+        for example in ("<code>" + item + "</code>", "<CODE>" + item + "</CODE>",
+                        "<span>" + item + "</span>", "`" + item + "`",
+                        r"\[x\] API endpoint tested", "&#91;x&#93; API endpoint tested"):
+            with self.subTest(example=example):
+                body = self.body.replace(item, example)
+                self.assertEqual(incomplete(body), ["API endpoint tested"])
+
     def test_applicability(self):
         for label in ("API endpoint tested", "No PRO code in core changes"):
             for suffix in ("", " - N/A:", " - N/A: documentation only"):

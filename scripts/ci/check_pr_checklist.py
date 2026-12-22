@@ -48,6 +48,9 @@ def _sections(body: str) -> dict[str, list[str]]:
 
         # Only the first paragraph of a real list item can declare a check.
         if current in ("testing", "checklist"):
+            # GitHub task markers must be literal source, before HTML or inline formatting.
+            if not re.match(r"^\[[ xX]\] ", token.content):
+                continue
             if index >= 2 and tokens[index - 2].type == "list_item_open":
                 sections[current].append(_item_text(token.children or []))
         elif any(child.type in ("text", "code_inline") and child.content.strip()
