@@ -11,7 +11,8 @@ from pathlib import Path
 
 
 BLOCKING = {"high", "critical"}
-KNOWN = BLOCKING | {"low", "moderate", "medium"}
+GITHUB_SEVERITIES = BLOCKING | {"low", "medium", "moderate"}
+REPORT_SEVERITIES = GITHUB_SEVERITIES | {"info"}
 ADVISORIES = "https://api.github.com/advisories"
 MAX_LOOKUPS = 12
 
@@ -38,7 +39,7 @@ def fetch_reviewed(identifier: str) -> dict:
         result = result[0]
     if (not isinstance(result, dict) or result.get(key) != identifier
             or result.get("type") != "reviewed" or result.get("withdrawn_at", True) is not None
-            or result.get("severity") not in KNOWN):
+            or result.get("severity") not in GITHUB_SEVERITIES):
         raise ValueError("unverified advisory")
     return result
 
@@ -172,9 +173,9 @@ def main(argv: list[str]) -> int:
         print(f"dependency audit report is invalid: {error}", file=sys.stderr)
         return 2
 
-    unknown = sum(severity not in KNOWN for severity in severities)
+    unknown = sum(severity not in REPORT_SEVERITIES for severity in severities)
     blocking = sorted({severity for severity in severities if severity in BLOCKING})
-    informational = sorted({severity for severity in severities if severity in KNOWN - BLOCKING})
+    informational = sorted({severity for severity in severities if severity in REPORT_SEVERITIES - BLOCKING})
 
     for finding in findings:
         print(f"  {finding}")

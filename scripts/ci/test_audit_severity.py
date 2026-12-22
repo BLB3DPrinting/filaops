@@ -21,6 +21,12 @@ class AuditSeverityTests(unittest.TestCase):
         report = {"vulnerabilities": [{"ratings": [{"severity": "high"}]}]}
         self.assertEqual(1, self.run_report("pip", report))
 
+    def test_npm_severity_policy(self) -> None:
+        for rating, expected in (("info", 0), ("low", 0), ("high", 1), ("critical", 1), ("other", 1)):
+            with self.subTest(rating=rating):
+                report = {"vulnerabilities": {"example": {"severity": rating}}}
+                self.assertEqual(expected, self.run_report("npm", report))
+
     def test_npm_medium_finding_does_not_block(self) -> None:
         report = {"vulnerabilities": {"example": {"severity": "moderate"}}}
         self.assertEqual(0, self.run_report("npm", report))
@@ -135,7 +141,7 @@ class ReviewedAdvisoryTests(unittest.TestCase):
 
     def test_direct_ghsa_and_severity_policy(self):
         self.finding["id"] = self.advisory["ghsa_id"]
-        for severity in ("low", "medium", "moderate", "high", "critical", "unknown", None):
+        for severity in ("low", "medium", "moderate", "high", "critical", "info", "unknown", None):
             with self.subTest(severity=severity):
                 self.check(dict(self.advisory, severity=severity),
                            0 if severity in ("low", "medium", "moderate") else 1)

@@ -19,11 +19,15 @@ The private board was unavailable. CI and releases should track the Pillow updat
 rerun the checklist branch against updated main after owner approval and merge.
 The populated 4.4.0 upgrade rehearsal and workstation checks remain release tasks.
 
+## Review follow-up
+
+Preserve informational ratings from audit reports. Reject info as a GitHub API severity.
+
 ## Checks before submission
 
-- scripts.ci.test_audit_severity passed 19 tests.
+- scripts.ci.test_audit_severity passed 20 tests.
 - scripts.ci.test_workflow_hardening passed 10 tests.
 - scripts.ci.test_guardrail_policy passed 2 tests.
 - Isolated live advisory and report checks passed.
 - git diff --check passed.
-- Hosted CircleCI and CodeRabbit checks await submission. GitHub records their results.
+- CircleCI job 2323 verified the Pillow rating. CodeRabbit requested the informational rating correction. GitHub records the final rerun.
