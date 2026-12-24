@@ -54,7 +54,7 @@ from app.core.status_config import (
 from app.schemas.blocking_issues import SalesOrderBlockingIssues
 from app.services.blocking_issues import get_sales_order_blocking_issues
 from app.schemas.fulfillment_status import FulfillmentStatus
-from app.services.fulfillment_status import get_fulfillment_status
+from app.services.fulfillment_status import get_fulfillment_status, get_fulfillment_statuses
 from app.services import sales_order_service
 
 logger = get_logger(__name__)
@@ -520,16 +520,17 @@ async def get_user_sales_orders(
             source=source,
             shipped_after=shipped_after,
             skip=0,
-            limit=10000,  # Get all for fulfillment filtering
+            limit=None,  # Filtering, sorting and paging happen below, on all of them
             sort_by="order_date",
             sort_order="desc",
         )
 
         # Compute fulfillment for each order
+        statuses_by_order = get_fulfillment_statuses(db, [order.id for order in orders])
         orders_with_fulfillment = []
         for order in orders:
             order_dict = SalesOrderListResponse.model_validate(order).model_dump()
-            fulfillment_data = get_fulfillment_status(db, order.id)
+            fulfillment_data = statuses_by_order.get(order.id)
             if fulfillment_data:
                 order_dict["fulfillment"] = fulfillment_data.summary
             orders_with_fulfillment.append(order_dict)

@@ -3,44 +3,82 @@ Fulfillment Status Service - API-301
 
 Calculates fulfillment status for sales orders.
 """
-from sqlalchemy.orm import Session
-from typing import Optional
 from datetime import date
+from typing import Dict, List, Mapping, Optional, Sequence
 
-from app.models.sales_order import SalesOrder
+from sqlalchemy import func
+from sqlalchemy.orm import Session, selectinload
+
+from app.models.sales_order import SalesOrder, SalesOrderLine
 from app.models.purchase_order import PurchaseOrder, PurchaseOrderLine
 from app.schemas.fulfillment_status import (
     FulfillmentStatus, FulfillmentStatusSummary, LineStatus, FulfillmentState
 )
 
 
+OPEN_PURCHASE_STATUSES = ("draft", "submitted", "approved", "ordered", "partial")
+
+
 def get_fulfillment_status(db: Session, order_id: int) -> Optional[FulfillmentStatus]:
+    """Fulfillment status of one sales order, or None if it does not exist."""
+    return get_fulfillment_statuses(db, [order_id]).get(order_id)
+
+
+def get_fulfillment_statuses(
+    db: Session, order_ids: Sequence[int]
+) -> Dict[int, FulfillmentStatus]:
     """
-    Calculate complete fulfillment status for a sales order.
+    Fulfillment status of many sales orders, keyed by order id (#849).
 
-    Logic:
-    1. Load order with lines
-    2. For each line, calculate allocated vs remaining
-    3. Determine line-level readiness
-    4. Aggregate to order-level status
-    5. Check for incoming supply to estimate completion
-
-    Args:
-        db: Database session
-        order_id: Sales order ID
-
-    Returns:
-        FulfillmentStatus if order found, None otherwise
+    Everything the calculation reads is loaded up front, so the number of queries
+    does not grow with each order. Ids that do not exist are left out.
     """
-    order = db.query(SalesOrder).filter(SalesOrder.id == order_id).first()
-    if not order:
-        return None
+    if not order_ids:
+        return {}
+    lines = selectinload(SalesOrder.lines)
+    orders = (
+        db.query(SalesOrder)
+        .options(
+            selectinload(SalesOrder.customer),
+            lines.selectinload(SalesOrderLine.product),
+            lines.selectinload(SalesOrderLine.material_inventory),
+        )
+        .filter(SalesOrder.id.in_(order_ids))
+        .all()
+    )
+    expected_dates = _latest_expected_dates(db)
+    return {order.id: _build_status(order, expected_dates) for order in orders}
 
+
+def _latest_expected_dates(db: Session) -> Dict[int, date]:
+    """Latest expected date of the open purchase orders, per product."""
+    rows = (
+        db.query(PurchaseOrderLine.product_id, func.max(PurchaseOrder.expected_date))
+        .join(PurchaseOrder)
+        .filter(
+            PurchaseOrder.status.in_(OPEN_PURCHASE_STATUSES),
+            PurchaseOrder.expected_date.isnot(None),
+        )
+        .group_by(PurchaseOrderLine.product_id)
+    )
+    return {product_id: expected for product_id, expected in rows}
+
+
+def _build_status(
+    order: SalesOrder, expected_dates: Mapping[int, date]
+) -> FulfillmentStatus:
+    """
+    Calculate the status of one loaded order.
+
+    1. For each line, compare allocated with remaining
+    2. Aggregate to an order-level state
+    3. Estimate completion from incoming purchase orders
+    """
     # Handle already-terminal states
     if order.status == "shipped":
-        return _build_shipped_status(db, order)
+        return _build_shipped_status(order)
     if order.status == "cancelled":
-        return _build_cancelled_status(db, order)
+        return _build_cancelled_status(order)
 
     lines_status = []
     lines_ready = 0
@@ -98,7 +136,7 @@ def get_fulfillment_status(db: Session, order_id: int) -> Optional[FulfillmentSt
     fulfillment_percent = (lines_ready / lines_total * 100) if lines_total > 0 else 0
 
     # Estimate completion date based on incoming POs
-    estimated_date = _estimate_completion_date(db, order, lines_status)
+    estimated_date = _estimate_completion_date(lines_status, expected_dates)
 
     # Get order date
     order_date = order.created_at.date() if order.created_at else date.today()
@@ -130,39 +168,24 @@ def get_fulfillment_status(db: Session, order_id: int) -> Optional[FulfillmentSt
     )
 
 
-def _estimate_completion_date(db: Session, order: SalesOrder, lines_status: list) -> Optional[date]:
+def _estimate_completion_date(
+    lines_status: List[LineStatus], expected_dates: Mapping[int, date]
+) -> Optional[date]:
     """
     Estimate when all lines could be fulfilled based on incoming POs.
     Returns None if no incoming supply found for blocked items.
     """
-    blocked_product_ids = [
-        line.product_id
-        for line in lines_status
-        if not line.is_ready and line.product_id is not None
-    ]
-
-    if not blocked_product_ids:
-        return None  # All lines ready, no estimate needed
-
-    # Find open PO lines for blocked products with expected dates
-    latest_date = None
-
-    po_lines = db.query(PurchaseOrderLine).join(PurchaseOrder).filter(
-        PurchaseOrderLine.product_id.in_(blocked_product_ids),
-        PurchaseOrder.status.in_(["draft", "submitted", "approved", "ordered", "partial"])
-    ).all()
-
-    for pol in po_lines:
-        if pol.purchase_order and pol.purchase_order.expected_date:
-            po_date = pol.purchase_order.expected_date
-            if isinstance(po_date, date):
-                if latest_date is None or po_date > latest_date:
-                    latest_date = po_date
-
-    return latest_date
+    return max(
+        (
+            expected_dates[line.product_id]
+            for line in lines_status
+            if not line.is_ready and line.product_id in expected_dates
+        ),
+        default=None,
+    )
 
 
-def _build_shipped_status(db: Session, order: SalesOrder) -> FulfillmentStatus:
+def _build_shipped_status(order: SalesOrder) -> FulfillmentStatus:
     """Build status for already-shipped order."""
     lines_status = []
 
@@ -212,7 +235,7 @@ def _build_shipped_status(db: Session, order: SalesOrder) -> FulfillmentStatus:
     )
 
 
-def _build_cancelled_status(db: Session, order: SalesOrder) -> FulfillmentStatus:
+def _build_cancelled_status(order: SalesOrder) -> FulfillmentStatus:
     """Build status for cancelled order."""
     lines_status = []
 
