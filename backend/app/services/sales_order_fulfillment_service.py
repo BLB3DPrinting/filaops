@@ -6,13 +6,13 @@ Moved verbatim from sales_order_service.py (DEBT-1 D1-A mechanical split).
 """
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import List, Optional, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.logging_config import get_logger
-from app.models.sales_order import SalesOrder
+from app.models.sales_order import SalesOrder, SalesOrderLine
 from app.models.inventory import InventoryTransaction
 from app.services.sales_order_shared import (
     get_sales_order_with_lines,
@@ -249,6 +249,22 @@ def _aggregate_shippable_demand(
     return demand_by_product
 
 
+def record_shipped_lines(
+    issue_pairs: List[Tuple[Optional[SalesOrderLine], InventoryTransaction]],
+) -> None:
+    """
+    Write shipped_quantity from the pairs that issue_shipped_goods() returns.
+
+    Full ship: the whole ordered quantity left. Absolute SET, not accumulate —
+    re-ship is blocked by the callers' status gates, and SET keeps
+    shipped_quantity from drifting past the ordered quantity. A transaction held
+    for approval has not moved stock yet, so its line is skipped.
+    """
+    for line, txn in issue_pairs:
+        if line is not None and not txn.requires_approval:
+            line.shipped_quantity = Decimal(str(line.quantity))
+
+
 def ship_order(
     db: Session,
     order_id: int,
@@ -366,14 +382,7 @@ def ship_order(
         created_by=user_email,
     )
 
-    # Record per-line shipped quantity (full ship: the whole ordered qty left).
-    # Absolute SET, not accumulate — re-ship is blocked by the status gate above,
-    # and SET keeps shipped_quantity from drifting past the ordered quantity.
-    # Skip held txns defensively; the availability pre-check means a finished
-    # good is never held here.
-    for line, txn in issue_pairs:
-        if line is not None and not txn.requires_approval:
-            line.shipped_quantity = Decimal(str(line.quantity))
+    record_shipped_lines(issue_pairs)
 
     issue_txns = [txn for _, txn in issue_pairs]
 
