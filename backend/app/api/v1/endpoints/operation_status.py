@@ -218,6 +218,8 @@ def get_operations(
             resource_name=resource_name,
             planned_setup_minutes=op.planned_setup_minutes,
             planned_run_minutes=op.planned_run_minutes,
+            scheduled_start=op.scheduled_start,
+            scheduled_end=op.scheduled_end,
             actual_start=op.actual_start,
             actual_end=op.actual_end,
             quantity_input=qty_input,

@@ -337,7 +337,7 @@ async def get_dashboard_summary(
         ProductionOrder.status == "in_progress"
     ).count()
     production_scheduled = db.query(ProductionOrder).filter(
-        ProductionOrder.status.in_(["pending", "released"])
+        ProductionOrder.status.in_(["pending", "released", "scheduled"])
     ).count()
 
     # BOMs
@@ -481,7 +481,7 @@ async def get_dashboard_summary(
     
     ready_to_start_count = 0
     released_orders = db.query(ProductionOrder).filter(
-        ProductionOrder.status.in_(["pending", "released"])
+        ProductionOrder.status.in_(["pending", "released", "scheduled"])
     ).all()
 
     # Batch-load BOMs with lines for all released orders
