@@ -75,6 +75,29 @@ class ReceiptItem(NamedTuple):
     lot_number: Optional[str] = None
 
 
+def record_shipped_quantity(
+    order: SalesOrder, product_id: int, quantity: Decimal
+) -> None:
+    """
+    Add a shipped quantity to the order lines of one product (#911).
+
+    For ship paths that relieve a single quantity per product instead of one per
+    line. Lines are filled in id order, each up to its ordered quantity, so
+    shipped_quantity never passes what was ordered. An order without lines for the
+    product (header-only legacy orders) is left as is.
+    """
+    left = Decimal(str(quantity))
+    for line in sorted(order.lines or [], key=lambda line: line.id):
+        if line.product_id != product_id:
+            continue
+        shipped = Decimal(str(line.shipped_quantity or 0))
+        take = min(left, Decimal(str(line.quantity or 0)) - shipped)
+        if take <= 0:
+            continue
+        line.shipped_quantity = shipped + take
+        left -= take
+
+
 class TransactionService:
     """
     Atomic transaction handler for inventory + accounting.
@@ -705,6 +728,8 @@ class TransactionService:
                 notes="Shipped to customer",
             )
             inv_txns.append(inv_txn)
+            if order:
+                record_shipped_quantity(order, item.product_id, item.quantity)
 
         je_lines.append(("5000", fg_total, "DR"))   # COGS
         je_lines.append(("1220", fg_total, "CR"))   # FG Inventory
