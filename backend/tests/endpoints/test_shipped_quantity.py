@@ -75,7 +75,7 @@ def label(monkeypatch):
 def shipped(db, order):
     db.expire_all()
     lines = sorted(order.lines, key=lambda line: line.id)
-    return [int(line.shipped_quantity or 0) for line in lines]
+    return [line.shipped_quantity or 0 for line in lines]
 
 
 class TestShippedQuantity:
