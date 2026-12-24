@@ -70,22 +70,18 @@ def list_invoices(
     )
     results = []
     for inv in invoices:
-        order_number = None
-        if inv.sales_order_id:
-            order = db.query(SalesOrder).filter(SalesOrder.id == inv.sales_order_id).first()
-            order_number = order.order_number if order else None
         results.append({
             "id": inv.id,
             "invoice_number": inv.invoice_number,
             "sales_order_id": inv.sales_order_id,
-            "order_number": order_number,
+            "order_number": inv.sales_order.order_number if inv.sales_order else None,
             "customer_name": inv.customer_name,
             "customer_company": inv.customer_company,
             "payment_terms": inv.payment_terms,
             "due_date": inv.due_date,
             "total": inv.total,
             "amount_paid": inv.amount_paid or 0,
-            "amount_due": float(inv.total - (inv.amount_paid or 0)),
+            "amount_due": inv.total - (inv.amount_paid or 0),
             "status": inv.status,
             "created_at": inv.created_at,
             "sent_at": inv.sent_at,
