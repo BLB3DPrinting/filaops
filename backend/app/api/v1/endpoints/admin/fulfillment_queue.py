@@ -471,7 +471,7 @@ async def start_production(
 
     # Update production order
     po.status = "in_progress"
-    po.start_date = datetime.now(timezone.utc)
+    po.actual_start = datetime.now(timezone.utc)
 
     if request.notes:
         po.notes = (po.notes + "\n" if po.notes else "") + f"[{datetime.now(timezone.utc).isoformat()}] Started: {request.notes}"
@@ -662,7 +662,7 @@ async def start_production(
         "success": True,
         "production_order_id": po.id,
         "status": po.status,
-        "started_at": po.start_date.isoformat(),
+        "started_at": po.actual_start.isoformat(),
         "printer": {
             "id": printer.id,
             "code": printer.code,
@@ -722,7 +722,7 @@ async def complete_print(
     po.quantity_completed = qty_good
     po.quantity_scrapped = qty_bad
     po.status = "printed"  # Waiting for final QC/ship
-    po.finish_date = datetime.now(timezone.utc)
+    po.actual_end = datetime.now(timezone.utc)
 
     if request.actual_time_minutes:
         po.actual_time_minutes = request.actual_time_minutes
@@ -1010,8 +1010,8 @@ async def pass_quality_check(
     shortfall = max(0, po.quantity_ordered - qty_good)
 
     po.status = "completed"
-    # Don't overwrite finish_date - it was set in complete_print when printing finished
-    # po.finish_date should already be set
+    # Don't overwrite actual_end - it was set in complete_print when printing finished
+    # po.actual_end should already be set
 
     if qc_notes:
         po.notes = (po.notes + "\n" if po.notes else "") + f"[{datetime.now(timezone.utc).isoformat()}] QC Passed: {qc_notes}"
@@ -1320,9 +1320,9 @@ async def bulk_update_status(
 
             # Set timestamps based on status
             if request.new_status == "in_progress" and old_status != "in_progress":
-                po.start_date = datetime.now(timezone.utc)
+                po.actual_start = datetime.now(timezone.utc)
             elif request.new_status == "completed" and old_status != "completed":
-                po.finish_date = datetime.now(timezone.utc)
+                po.actual_end = datetime.now(timezone.utc)
 
             if request.notes:
                 po.notes = (po.notes + "\n" if po.notes else "") + f"[{datetime.now(timezone.utc).isoformat()}] Bulk update: {request.notes}"
