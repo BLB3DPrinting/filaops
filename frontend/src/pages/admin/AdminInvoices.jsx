@@ -39,11 +39,15 @@ function InvoiceSearch() {
   const query = params.get("search") || "";
   const [draft, setDraft] = useState(query);
   const [previousQuery, setPreviousQuery] = useState(query);
+  const [submitted, setSubmitted] = useState(null);
 
-  // Back/forward navigation and Clear filters also change the URL.
+  // Back/forward navigation and Clear filters also change the URL. When the
+  // change is this box's own search arriving, keep the draft: the router
+  // updates the URL at low priority, so newer keystrokes may already be in it.
   if (query !== previousQuery) {
     setPreviousQuery(query);
-    setDraft(query);
+    setSubmitted(null);
+    if (query !== submitted) setDraft(query);
   }
 
   useEffect(() => {
@@ -53,6 +57,7 @@ function InvoiceSearch() {
       if (draft) next.set("search", draft);
       else next.delete("search");
       next.delete("page");
+      setSubmitted(draft);
       setParams(next, { replace: true });
     }, 300);
     return () => clearTimeout(timer);
@@ -85,6 +90,12 @@ export default function AdminInvoices() {
   const page = Number.isInteger(pageParam) && pageParam > 0 && Number.isSafeInteger(pageParam * PAGE_SIZE)
     ? pageParam : 1;
   const [refresh, setRefresh] = useState(0);
+  // A new key gives an empty search box, dropping text that has not run yet.
+  const [searchReset, setSearchReset] = useState(0);
+  const clearFilters = () => {
+    setSearchReset((value) => value + 1);
+    setSearchParams({});
+  };
   const refreshInvoices = () => setRefresh((value) => value + 1);
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -116,15 +127,28 @@ export default function AdminInvoices() {
     if (searchQuery) params.set("search", searchQuery);
 
     async function load() {
+      let changingPage = false;
       setLoading(true);
       setError(null);
       try {
         const data = await api.get(`/api/v1/invoices?${params}`);
-        if (!cancelled) setInvoices(data?.items ?? data ?? []);
+        if (cancelled) return;
+        const rows = data?.items ?? data ?? [];
+        if (rows.length === 0 && page > 1) {
+          // Sending or paying the last invoice on a page empties it. Go back
+          // to the first page instead of saying that nothing matches.
+          changingPage = true;
+          setSearchParams((current) => {
+            current.delete("page");
+            return current;
+          }, { replace: true });
+          return;
+        }
+        setInvoices(rows);
       } catch (err) {
         if (!cancelled) setError(err.message || "Failed to load invoices");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !changingPage) setLoading(false);
       }
     }
 
@@ -132,7 +156,7 @@ export default function AdminInvoices() {
       if (!cancelled) load();
     });
     return () => { cancelled = true; };
-  }, [api, page, statusFilter, searchQuery, refresh]);
+  }, [api, page, statusFilter, searchQuery, refresh, setSearchParams]);
 
   const fetchSummary = async () => {
     try {
@@ -310,7 +334,7 @@ export default function AdminInvoices() {
           ))}
         </div>
         <div className="flex-1">
-          <InvoiceSearch />
+          <InvoiceSearch key={searchReset} />
         </div>
       </div>
 
@@ -437,7 +461,7 @@ export default function AdminInvoices() {
                         <EmptyState
                           icon="filter"
                           title="No invoices match your filters"
-                          onClearFilters={() => setSearchParams({})}
+                          onClearFilters={clearFilters}
                         />
                       )}
                     </td>
