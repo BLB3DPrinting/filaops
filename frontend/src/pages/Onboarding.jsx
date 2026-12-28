@@ -771,6 +771,9 @@ export default function Onboarding() {
                   placeholder="••••••••"
                 />
               </div>
+              <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+                {t("recoveryHelp")}
+              </p>
 
               <div>
                 <label className="block text-sm font-medium mb-1"

@@ -1,0 +1,20 @@
+# Run with docker-compose.yml. Use a trusted HTTPS proxy on this host.
+services:
+  db:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a unique database password}
+  migrate:
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?Set a unique signing key}
+  backend:
+    ports: !reset []
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?Set a unique signing key}
+      ALLOWED_ORIGINS: ${FRONTEND_URL:?Set the public HTTPS origin}
+      FRONTEND_URL: ${FRONTEND_URL:?Set the public HTTPS origin}
+  frontend:
+    ports: !override
+      - "127.0.0.1:18432:8080"

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models.user import User
-from app.core.security import get_user_from_token
+from app.core.security import get_user_from_token, matches_session_epoch
 from app.schemas.common import PaginationParams
 
 # OAuth2 scheme — auto_error=False so we can fall back to cookies
@@ -60,7 +60,7 @@ async def get_current_user(
 
     # Get user from database
     user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
+    if user is None or not matches_session_epoch(access_token, user.session_epoch):
         raise credentials_exception
 
     # Check if user is active

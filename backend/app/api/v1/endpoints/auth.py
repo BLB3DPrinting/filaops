@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.limiter import limiter
 
 from app.db.session import get_db
+from app.services.login_password import upgrade_login_hash
 from app.models.user import User, RefreshToken, PasswordResetRequest
 from app.schemas.auth import (
     UserRegister,
@@ -38,10 +39,10 @@ from app.services.email_service import email_service
 from app.core.security import (
     hash_password,
     verify_password,
-    needs_rehash,
     create_access_token,
     create_refresh_token,
     get_user_from_token,
+    matches_session_epoch,
     hash_refresh_token,
     set_auth_cookies,
     clear_auth_cookies,
@@ -212,8 +213,10 @@ async def login_user(
             )
 
         # Transparent rehash: upgrade legacy bcrypt hashes to SHA-256 pre-hash
-        if needs_rehash(form_data.password, user.password_hash):  # type: ignore[arg-type]
-            user.password_hash = hash_password(form_data.password)  # type: ignore[assignment]
+        # Keep the generation that authenticated this login across commits.
+        epoch = user.session_epoch
+        if not upgrade_login_hash(db, user, form_data.password):
+            raise HTTPException(status_code=401, detail="Incorrect email or password")
 
         # Update last login timestamp
         user.last_login_at = datetime.now(timezone.utc)  # type: ignore[assignment]
@@ -221,8 +224,8 @@ async def login_user(
         db.refresh(user)
 
         # Generate tokens
-        access_token = create_access_token(user.id)  # type: ignore[arg-type]
-        refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+        access_token = create_access_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
+        refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
 
         # Store refresh token in database
         token_hash = hash_refresh_token(refresh_token)
@@ -239,7 +242,7 @@ async def login_user(
             existing_token.revoked_at = datetime.now(timezone.utc)  # type: ignore[assignment]
             db.commit()
             # Generate new token to avoid collision
-            refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+            refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
             token_hash = hash_refresh_token(refresh_token)
             expires_at = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
 
@@ -432,15 +435,17 @@ async def login_portal_customer(
         )
 
     # Transparent rehash (matches /auth/login)
-    if needs_rehash(body.password, user.password_hash):  # type: ignore[arg-type]
-        user.password_hash = hash_password(body.password)  # type: ignore[assignment]
+    # Keep the generation that authenticated this login across commits.
+    epoch = user.session_epoch
+    if not upgrade_login_hash(db, user, body.password):
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
 
     user.last_login_at = datetime.now(timezone.utc)  # type: ignore[assignment]
     db.commit()
     db.refresh(user)
 
-    access_token = create_access_token(user.id)  # type: ignore[arg-type]
-    refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+    access_token = create_access_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
+    refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
 
     token_hash = hash_refresh_token(refresh_token)
     expires_at = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
@@ -529,13 +534,17 @@ async def refresh_access_token(
     if not user or not user.is_active:
         raise credentials_exception
 
+    epoch = user.session_epoch
+    if not matches_session_epoch(raw_refresh_token, epoch):
+        raise credentials_exception
+
     # Revoke old refresh token
     stored_token.revoked = True  # type: ignore[assignment]
     stored_token.revoked_at = datetime.now(timezone.utc)  # type: ignore[assignment]
 
     # Generate new tokens
-    new_access_token = create_access_token(user.id)  # type: ignore[arg-type]
-    new_refresh_token = create_refresh_token(user.id)  # type: ignore[arg-type]
+    new_access_token = create_access_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
+    new_refresh_token = create_refresh_token(user.id, session_epoch=epoch)  # type: ignore[arg-type]
 
     # Store new refresh token
     new_token_hash = hash_refresh_token(new_refresh_token)
@@ -829,7 +838,7 @@ async def approve_password_reset(
     # Find the reset request
     reset_request = db.query(PasswordResetRequest).filter(
         PasswordResetRequest.approval_token == body.approval_token
-    ).first()
+    ).populate_existing().with_for_update().first()
 
     if not reset_request:
         raise HTTPException(
@@ -923,7 +932,7 @@ async def deny_password_reset(
     # Find the reset request
     reset_request = db.query(PasswordResetRequest).filter(
         PasswordResetRequest.approval_token == body.approval_token
-    ).first()
+    ).populate_existing().with_for_update().first()
 
     if not reset_request:
         raise HTTPException(
@@ -1055,10 +1064,14 @@ async def complete_password_reset(
 
     Requires an approved reset token.
     """
-    # Find the reset request
+    # Match console recovery's lock order. Refresh cached state after waiting.
+    owner_id = db.query(PasswordResetRequest.user_id).filter(
+        PasswordResetRequest.token == reset_data.token
+    ).scalar_subquery()
+    user = db.query(User).filter(User.id == owner_id).populate_existing().with_for_update().first()
     reset_request = db.query(PasswordResetRequest).filter(
         PasswordResetRequest.token == reset_data.token
-    ).first()
+    ).populate_existing().with_for_update().first()
 
     if not reset_request:  # type: ignore[truthy-function]
         raise HTTPException(
@@ -1085,9 +1098,7 @@ async def complete_password_reset(
             detail="Reset token has expired. Please request a new password reset."
         )
 
-    # Get the user
-    user = db.query(User).filter(User.id == reset_request.user_id).first()
-    if not user:
+    if not user or user.id != reset_request.user_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"

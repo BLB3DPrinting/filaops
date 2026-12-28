@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.unit.compose_yaml import load_compose
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _SKIP_DIRS = {".git", ".github", "node_modules", "venv", ".venv", "site"}
 _COMPOSE_NAME = re.compile(r"^(docker-)?compose([.-][\w.-]+)?\.ya?ml$")
@@ -115,8 +117,19 @@ def test_compose_files_are_found():
     ids=lambda p: p.relative_to(REPO_ROOT).as_posix(),
 )
 def test_db_service_binds_only_to_loopback(compose_file):
-    config = yaml.safe_load(compose_file.read_text(encoding="utf-8")) or {}
+    config = load_compose(compose_file.read_text(encoding="utf-8")) or {}
     problems = []
     for name, service in (config.get("services") or {}).items():
         problems.extend(_db_service_problems(name, service or {}))
     assert not problems, "\n".join(problems)
+
+
+def test_compose_tags_are_local_and_keep_override_ports_visible():
+    assert load_compose("ports: !reset []") == {"ports": []}
+    data = load_compose('ports: !override ["5432:5432"]')
+    assert _db_service_problems("db", data)
+    for value in ("!unknown []", "!reset [5432]", "!override invalid"):
+        with pytest.raises(yaml.YAMLError):
+            load_compose("ports: " + value)
+    with pytest.raises(yaml.YAMLError):
+        yaml.safe_load("ports: !reset []")

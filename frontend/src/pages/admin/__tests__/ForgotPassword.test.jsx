@@ -43,6 +43,8 @@ describe('ForgotPassword', () => {
 
     expect(await screen.findByText(/request submitted/i)).toBeInTheDocument()
     expect(screen.getByText(/an administrator must approve the reset/i)).toBeInTheDocument()
+    expect(screen.getByText(/does not verify email delivery/i)).toBeInTheDocument()
+    expect(screen.getByText(/previously enrolled recovery code/i)).toBeInTheDocument()
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Password reset request submitted')
   })
 

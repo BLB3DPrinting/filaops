@@ -1,4 +1,5 @@
 {
+  "recoveryHelp": "After setup, enroll a one-time recovery code from the server console and store it offline. It expires after 365 days. Enroll again after changing your password or email address. Email resets require working mail delivery and administrator approval.",
   "language": {
     "title": "Select your language",
     "subtitle": "Choose the language FilaOps uses for your team",
