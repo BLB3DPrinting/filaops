@@ -99,3 +99,27 @@ class ChecklistTests(unittest.TestCase):
             else:
                 with self.assertRaises(SystemExit):
                     main()
+
+    @patch.dict(os.environ, {"CIRCLE_SHA1": "a" * 40, "CIRCLE_PULL_REQUEST": "pr"})
+    @patch("urllib.request.urlopen")
+    def test_fork_pr_on_a_later_page(self, request):
+        def pull(number, revision, body):
+            return dict(number=number, state="open", head=dict(sha=revision * 40),
+                        user=dict(login="contributor"), body=body)
+
+        def respond(url, timeout):
+            # GitHub links no PR to a fork commit, so only the open-PR list finds it.
+            if "/commits/" in url:
+                pulls = []
+            elif url.endswith("&page=1"):
+                pulls = [pull(number, "b", "") for number in range(100)]
+            else:
+                pulls = [pull(100, "a", body)]
+            return io.BytesIO(json.dumps(pulls).encode())
+
+        request.side_effect = respond
+        body = self.body
+        main()
+        body = ""
+        with self.assertRaisesRegex(SystemExit, "Update the PR description"):
+            main()
