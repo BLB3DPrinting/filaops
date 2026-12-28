@@ -87,6 +87,14 @@ Branch: `codex/codebase-analysis`
 - [Recommended Fix] Keep quantity, unit price, reason and validation in an editor immediately below the selected line. Keep pending writes and order refresh in the table.
 - [Verification] Zero saved line labels read while editing the three fields. Switching lines clears the draft. 16 backend line edit tests, 33 Storybook tests and 1,074 frontend unit tests passed.
 
+### Item #11 — Invoice search and paging
+
+- [x] [Status] Resolved on `fix/item11-invoice-search`.
+- [Verified Bugs] AdminInvoices filtered only the first 200 invoices locally and reformatted amounts on each keystroke. The list endpoint queried each linked order separately.
+- [UI/Backend Contract Mismatches] The UI offered order number search while the service searched only invoice and customer fields.
+- [Recommended Fix] Debounce the search draft, apply all filters before paging, and load linked order numbers in the invoice query. Request one extra row for Next while keeping the array response.
+- [Verification] Zero formatting calls during two rapid edits before one search. Stable paging, literal order matching, stale responses and retry covered. 48 backend invoice tests, 33 Storybook tests and 1,077 frontend unit tests passed.
+
 ### Analysis phases
 
 - [x] Phase 1: Discovery & Architecture

@@ -4,7 +4,7 @@
  * Verifies that the Invoices page opens RecordPaymentModal (not the old
  * inline bespoke form) when the user clicks "Record Payment".
  */
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
@@ -109,6 +109,133 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+describe('AdminInvoices search', () => {
+  it('keeps keystrokes local and searches the server once for the final query', async () => {
+    renderInvoices()
+    await screen.findByText('INV-2026-001')
+    mocks.formatCurrency.mockClear()
+    mocks.get.mockClear()
+    const input = screen.getByPlaceholderText(/Search by invoice/)
+    fireEvent.change(input, { target: { value: 'T' } })
+    fireEvent.change(input, { target: { value: 'Test' } })
+    expect(mocks.formatCurrency).not.toHaveBeenCalled()
+    expect(mocks.get).not.toHaveBeenCalled()
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith(expect.stringContaining('search=Test')))
+    expect(mocks.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries the same filtered page without showing stale results as an empty list', async () => {
+    let fail = true
+    mocks.get.mockImplementation(path => {
+      if (path.endsWith('/summary')) return Promise.resolve({})
+      if (fail) return Promise.reject(new Error('Invoice list offline'))
+      return Promise.resolve(INVOICE_LIST)
+    })
+    render(
+      <MemoryRouter initialEntries={['/?status=sent&search=SO-TEST&page=2']}>
+        <AdminInvoices />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invoice list offline')
+    expect(screen.queryByText('No invoices yet')).toBeNull()
+    fail = false
+    fireEvent.click(screen.getByText('Retry'))
+    await screen.findByText('INV-2026-001')
+    expect(screen.getByText('Next')).toBeDisabled()
+    fireEvent.click(screen.getByText('Previous'))
+    await waitFor(() => expect(screen.queryByText('Previous')).toBeNull())
+    const requests = mocks.get.mock.calls.filter(([url]) => url.includes('/invoices?'))
+    expect(requests[1]).toEqual(requests[0])
+    const params = new URL(requests[2][0], 'http://localhost').searchParams
+    expect(Object.fromEntries(params)).toMatchObject({ offset: '0', status: 'sent', search: 'SO-TEST' })
+  })
+
+  it('uses a lookahead row, resets paging on search and ignores stale results', async () => {
+    let finishPage
+    mocks.get.mockImplementation(path => {
+      if (path.endsWith('/summary')) return Promise.resolve({})
+      const params = new URL(path, 'http://localhost').searchParams
+      if (params.get('search')) return Promise.resolve([])
+      if (params.get('offset') === '50') return new Promise(resolve => { finishPage = resolve })
+      return Promise.resolve(Array.from({ length: 51 }, (_, id) => ({
+        ...INVOICE_LIST[0], id, invoice_number: `Invoice-${id}`,
+      })))
+    })
+    renderInvoices()
+    const next = await screen.findByText('Next')
+    expect(screen.queryByText('Invoice-50')).toBeNull()
+    fireEvent.click(next)
+    await waitFor(() => expect(finishPage).toBeDefined())
+    fireEvent.change(screen.getByPlaceholderText(/Search by invoice/), { target: { value: 'SO-900' } })
+    await screen.findByText('No invoices match your filters')
+    const params = new URL(mocks.get.mock.calls.at(-1)[0], 'http://localhost').searchParams
+    expect(params.get('offset')).toBe('0')
+    await act(async () => finishPage(INVOICE_LIST))
+    expect(screen.queryByText('INV-2026-001')).toBeNull()
+  })
+
+  it('keeps a letter typed while the URL is still updating', async () => {
+    renderInvoices()
+    await screen.findByText('INV-2026-001')
+    const input = screen.getByPlaceholderText(/Search by invoice/)
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(input, { target: { value: 'INV-1' } })
+      await act(async () => {
+        // The router applies the URL change as a low-priority update,
+        // so this keystroke is rendered first.
+        vi.advanceTimersByTime(300)
+        fireEvent.change(input, { target: { value: 'INV-12' } })
+      })
+      expect(input).toHaveValue('INV-12')
+      await act(async () => { vi.advanceTimersByTime(300) })
+    } finally {
+      vi.useRealTimers()
+    }
+    await waitFor(() => expect(mocks.get.mock.calls.at(-1)[0]).toContain('search=INV-12'))
+    expect(input).toHaveValue('INV-12')
+  })
+
+  it('clears a search that has not run yet along with the other filters', async () => {
+    mocks.get.mockImplementation(path => Promise.resolve(path.endsWith('/summary') ? {} : []))
+    render(
+      <MemoryRouter initialEntries={['/?status=overdue']}>
+        <AdminInvoices />
+      </MemoryRouter>,
+    )
+    const clear = await screen.findByRole('button', { name: /clear filters/i })
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(screen.getByPlaceholderText(/Search by invoice/), { target: { value: 'smith' } })
+      fireEvent.click(clear)
+      await act(async () => { vi.advanceTimersByTime(1000) })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(screen.getByPlaceholderText(/Search by invoice/)).toHaveValue('')
+    expect(mocks.get.mock.calls.some(([url]) => url.includes('search='))).toBe(false)
+  })
+
+  it('returns to the first page when the current page no longer has invoices', async () => {
+    mocks.get.mockImplementation(path => {
+      if (path.endsWith('/summary')) return Promise.resolve({})
+      const params = new URL(path, 'http://localhost').searchParams
+      return Promise.resolve(params.get('offset') === '0' ? INVOICE_LIST : [])
+    })
+    render(
+      <MemoryRouter initialEntries={['/?status=draft&search=INV&page=2']}>
+        <AdminInvoices />
+      </MemoryRouter>,
+    )
+    await screen.findByText('INV-2026-001')
+    expect(screen.queryByText('No invoices match your filters')).toBeNull()
+    const params = new URL(
+      mocks.get.mock.calls.filter(([url]) => url.includes('/invoices?')).at(-1)[0], 'http://localhost',
+    ).searchParams
+    expect(Object.fromEntries(params)).toMatchObject({ offset: '0', status: 'draft', search: 'INV' })
+  })
+})
 
 describe('AdminInvoices — RecordPaymentModal integration (PR-7)', () => {
   it('renders the invoice list', async () => {

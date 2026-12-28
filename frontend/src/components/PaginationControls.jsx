@@ -212,7 +212,7 @@ export function SimplePaginationControls({ pagination, className = "" }) {
       </button>
 
       <span className="text-sm text-ink-3">
-        Page {currentPage} of {totalPages}
+        Page {currentPage}{totalPages != null && ` of ${totalPages}`}
       </span>
 
       <button

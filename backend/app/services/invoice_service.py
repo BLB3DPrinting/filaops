@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import Integer, cast, desc, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
 from app.logging_config import get_logger
 from app.models.company_settings import CompanySettings
@@ -401,7 +401,12 @@ def list_invoices(
 
     Special status value 'overdue' returns sent invoices past their due date.
     """
-    query = db.query(Invoice).order_by(desc(Invoice.created_at))
+    query = (
+        db.query(Invoice)
+        .outerjoin(Invoice.sales_order)
+        .options(contains_eager(Invoice.sales_order).load_only(SalesOrder.order_number))
+        .order_by(desc(Invoice.created_at), desc(Invoice.id))
+    )
 
     if sales_order_id is not None:
         query = query.filter(Invoice.sales_order_id == sales_order_id)
@@ -416,12 +421,12 @@ def list_invoices(
             query = query.filter(Invoice.status == status)
 
     if customer_search:
-        search = f"%{customer_search}%"
         query = query.filter(
-            (Invoice.customer_name.ilike(search))
-            | (Invoice.customer_company.ilike(search))
-            | (Invoice.customer_email.ilike(search))
-            | (Invoice.invoice_number.ilike(search))
+            Invoice.customer_name.icontains(customer_search, autoescape=True)
+            | Invoice.customer_company.icontains(customer_search, autoescape=True)
+            | Invoice.customer_email.icontains(customer_search, autoescape=True)
+            | Invoice.invoice_number.icontains(customer_search, autoescape=True)
+            | SalesOrder.order_number.icontains(customer_search, autoescape=True)
         )
 
     return query.offset(offset).limit(limit).all()
