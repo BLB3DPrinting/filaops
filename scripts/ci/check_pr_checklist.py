@@ -95,17 +95,29 @@ def incomplete(body: str) -> list[str]:
     return missing
 
 
+def _open_pulls() -> list[dict]:
+    """List open PRs. The commit-to-PR endpoint returns nothing for fork PRs."""
+    # Query the public Core repository without a token, including fork PRs.
+    url = "https://api.github.com/repos/BLB3DPrinting/filaops/pulls?state=open&per_page=100&page="
+    pulls: list[dict] = []
+    page = 1
+    while True:
+        with urllib.request.urlopen(f"{url}{page}", timeout=20) as response:
+            batch = json.load(response)
+        if not isinstance(batch, list):
+            raise SystemExit("Unexpected GitHub response")
+        pulls.extend(batch)
+        if len(batch) < 100:
+            return pulls
+        page += 1
+
+
 def main():
     sha = os.environ["CIRCLE_SHA1"]
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise SystemExit("Invalid CircleCI revision")
-    # Query the public Core repository without a token, including fork PRs.
-    url = f"https://api.github.com/repos/BLB3DPrinting/filaops/commits/{sha}/pulls"
-    with urllib.request.urlopen(url, timeout=20) as response:
-        pulls = json.load(response)
-    if not isinstance(pulls, list):
-        raise SystemExit("Unexpected GitHub response")
-    current = [pr for pr in pulls if pr["state"] == "open" and pr["head"]["sha"] == sha]
+    pulls = _open_pulls()
+    current = [pr for pr in pulls if pr["head"]["sha"] == sha]
     if not current:
         if os.environ.get("CIRCLE_PULL_REQUEST") or os.environ.get("CIRCLE_PULL_REQUESTS"):
             raise SystemExit("No matching open PR. Rerun for the current head.")
