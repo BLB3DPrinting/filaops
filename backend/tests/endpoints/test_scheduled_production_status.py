@@ -16,14 +16,19 @@ class TestScheduledProductionStatus:
     def test_dashboard_counts_scheduled_orders(
         self, client, make_product, make_production_order
     ):
-        def tile():
+        def counts():
             resp = client.get("/api/v1/admin/dashboard/summary")
             assert resp.status_code == 200, resp.text
-            return resp.json()["production"]["scheduled"]
+            production = resp.json()["production"]
+            return [production[key] for key in ("draft", "released", "scheduled")]
 
-        before = tile()
-        make_production_order(product_id=make_product().id, status="scheduled")
-        assert tile() == before + 1
+        draft, released, scheduled = counts()
+        product_id = make_product().id
+        make_production_order(product_id=product_id, status="scheduled")
+        assert counts() == [draft, released, scheduled + 1]
+        make_production_order(product_id=product_id, status="released")
+        make_production_order(product_id=product_id, status="draft")
+        assert counts() == [draft + 1, released + 1, scheduled + 1]
 
     def test_bulk_update_stores_start_and_end(
         self, client, db, make_product, make_production_order
@@ -38,6 +43,27 @@ class TestScheduledProductionStatus:
         db.expire_all()
         assert po.actual_start is not None
         assert po.actual_end is not None
+
+    def test_recorded_times_are_kept(
+        self, client, db, make_product, make_production_order
+    ):
+        start, end = datetime(2026, 1, 5, 9), datetime(2026, 1, 5, 17)
+        po = make_production_order(product_id=make_product().id, status="scheduled")
+        po.actual_start, po.actual_end = start, end
+        db.flush()
+
+        resp = client.post(f"{SHIP}/queue/{po.id}/start", json={})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["started_at"] == "2026-01-05T09:00:00+00:00"
+
+        for status in ("scheduled", "in_progress", "completed"):
+            resp = client.post(
+                f"{SHIP}/bulk-update",
+                json={"production_order_ids": [po.id], "new_status": status},
+            )
+            assert resp.status_code == 200, resp.text
+        db.expire_all()
+        assert (po.actual_start, po.actual_end) == (start, end)
 
     def test_operation_list_returns_the_schedule(
         self, client, db, make_product, make_production_order, make_work_center

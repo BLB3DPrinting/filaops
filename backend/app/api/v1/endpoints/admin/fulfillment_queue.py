@@ -471,7 +471,8 @@ async def start_production(
 
     # Update production order
     po.status = "in_progress"
-    po.actual_start = datetime.now(timezone.utc)
+    if not po.actual_start:
+        po.actual_start = datetime.now(timezone.utc)
 
     if request.notes:
         po.notes = (po.notes + "\n" if po.notes else "") + f"[{datetime.now(timezone.utc).isoformat()}] Started: {request.notes}"
@@ -662,7 +663,7 @@ async def start_production(
         "success": True,
         "production_order_id": po.id,
         "status": po.status,
-        "started_at": po.actual_start.isoformat(),
+        "started_at": po.actual_start.replace(tzinfo=timezone.utc).isoformat(),
         "printer": {
             "id": printer.id,
             "code": printer.code,
@@ -1320,9 +1321,12 @@ async def bulk_update_status(
 
             # Set timestamps based on status
             if request.new_status == "in_progress" and old_status != "in_progress":
-                po.actual_start = datetime.now(timezone.utc)
+                if not po.actual_start:
+                    po.actual_start = datetime.now(timezone.utc)
             elif request.new_status == "completed" and old_status != "completed":
-                po.actual_end = datetime.now(timezone.utc)
+                # Keep the end time complete_print recorded
+                if not po.actual_end:
+                    po.actual_end = datetime.now(timezone.utc)
 
             if request.notes:
                 po.notes = (po.notes + "\n" if po.notes else "") + f"[{datetime.now(timezone.utc).isoformat()}] Bulk update: {request.notes}"

@@ -336,8 +336,14 @@ async def get_dashboard_summary(
     production_in_progress = db.query(ProductionOrder).filter(
         ProductionOrder.status == "in_progress"
     ).count()
+    production_draft = db.query(ProductionOrder).filter(
+        ProductionOrder.status.in_(["draft", "pending"])
+    ).count()
+    production_released = db.query(ProductionOrder).filter(
+        ProductionOrder.status == "released"
+    ).count()
     production_scheduled = db.query(ProductionOrder).filter(
-        ProductionOrder.status.in_(["pending", "released", "scheduled"])
+        ProductionOrder.status == "scheduled"
     ).count()
 
     # BOMs
@@ -569,6 +575,8 @@ async def get_dashboard_summary(
             "overdue": overdue_orders,
         },
         "production": {
+            "draft": production_draft,
+            "released": production_released,
             "in_progress": production_in_progress,
             "scheduled": production_scheduled,
             "ready_to_start": ready_to_start_count,
