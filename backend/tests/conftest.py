@@ -411,6 +411,15 @@ def setup_database():
         ):
             for _col in _cols:
                 conn.execute(text(f"ALTER TABLE {_table} ADD COLUMN IF NOT EXISTS {_col}"))
+        # Migration 044's checks, on the models since the zero-value journal fix.
+        # NOT VALID: rows an accumulated test DB already holds aren't re-checked.
+        for _table, _name, _rule in (
+            ("gl_journal_entry_lines", "chk_gl_journal_entry_lines_debit_or_credit",
+             "(debit_amount = 0 AND credit_amount > 0) OR (debit_amount > 0 AND credit_amount = 0)"),
+            ("gl_fiscal_periods", "chk_gl_fiscal_periods_period_range", "period >= 1 AND period <= 12"),
+        ):
+            if not conn.execute(text("SELECT 1 FROM pg_constraint WHERE conname = :n"), {"n": _name}).scalar():
+                conn.execute(text(f"ALTER TABLE {_table} ADD CONSTRAINT {_name} CHECK ({_rule}) NOT VALID"))
         # FK backfill so the accumulated test DB matches a fresh migration-102
         # DB (same pg_constraint-guarded pattern as the other FK patches here).
         conn.execute(text("""

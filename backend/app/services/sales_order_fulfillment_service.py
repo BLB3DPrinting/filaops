@@ -193,6 +193,9 @@ def _create_shipment_gl_entry(
         user_id=user_id,
     )
 
+    if journal_entry is None:
+        return  # Worth less than a cent — nothing to post
+
     for txn in shipment_transactions:
         txn.journal_entry_id = journal_entry.id
 

@@ -460,6 +460,10 @@ def create_production_completion_gl_entry_with_preview(
         entry_date=entry_date,
     )
 
+    if journal_entry is None:
+        # Worth less than a cent in all: left unjournaled, like zero-cost rows.
+        return None, preview
+
     for txn in txns:
         txn.journal_entry_id = journal_entry.id
     db.flush()

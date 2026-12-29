@@ -14,7 +14,7 @@ Usage:
     db.commit()  # Caller commits
 """
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import List, Tuple, Optional, NamedTuple
 
 from sqlalchemy.orm import Session
@@ -73,6 +73,11 @@ class ReceiptItem(NamedTuple):
     unit_cost: Decimal
     unit: str = "EA"
     lot_number: Optional[str] = None
+
+
+def _to_cents(amount: Decimal) -> Decimal:
+    """What the Numeric(10, 2) amount columns will store."""
+    return Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 class TransactionService:
@@ -139,8 +144,11 @@ class TransactionService:
         source_id: Optional[int] = None,
         user_id: Optional[int] = None,
         entry_date: Optional[date] = None,
-    ) -> GLJournalEntry:
-        """Create a balanced posted journal entry for service-level callers."""
+    ) -> Optional[GLJournalEntry]:
+        """Create a balanced posted journal entry for service-level callers.
+
+        None when the lines are worth less than a cent: nothing to post.
+        """
         return self._create_journal_entry(
             description=description,
             lines=lines,
@@ -158,7 +166,7 @@ class TransactionService:
         source_id: int = None,
         user_id: int = None,
         entry_date: Optional[date] = None,
-    ) -> GLJournalEntry:
+    ) -> Optional[GLJournalEntry]:
         """
         Create balanced journal entry with lines.
 
@@ -172,11 +180,19 @@ class TransactionService:
                 (e.g. the #880 completion-GL backfill) backdate entries.
 
         Returns:
-            GLJournalEntry with lines attached
+            GLJournalEntry with lines attached, or None when nothing on one
+            side reaches a cent. The columns hold cents, and the database
+            refuses a line that is zero on both sides
+            (chk_gl_journal_entry_lines_debit_or_credit), so an item with no
+            cost or a fraction of a cent has no entry to make.
 
         Raises:
             ValueError: If entry doesn't balance
         """
+        lines = [line for line in lines if _to_cents(line[1])]
+        if {side for _, _, side in lines} != {"DR", "CR"}:
+            return None
+
         je = GLJournalEntry(
             entry_number=self._next_entry_number(),
             entry_date=entry_date or date.today(),
@@ -377,7 +393,7 @@ class TransactionService:
 
             # Link transactions to journal entry
             for inv_txn in inv_txns:
-                inv_txn.journal_entry_id = je.id
+                inv_txn.journal_entry_id = je.id if je else None
 
         return inv_txns, je
 
@@ -427,7 +443,7 @@ class TransactionService:
                 user_id=user_id,
             )
 
-            inv_txn.journal_entry_id = je.id
+            inv_txn.journal_entry_id = je.id if je else None
 
         return inv_txn, je
 
@@ -484,7 +500,7 @@ class TransactionService:
                 user_id=user_id,
             )
 
-            inv_txn.journal_entry_id = je.id
+            inv_txn.journal_entry_id = je.id if je else None
 
         # Create scrap record
         scrap = ScrapRecord(
@@ -584,7 +600,7 @@ class TransactionService:
                 source_id=production_order_id,
                 user_id=user_id,
             )
-            inv_txn.journal_entry_id = je.id
+            inv_txn.journal_entry_id = je.id if je else None
 
         scrap = ScrapRecord(
             production_order_id=production_order_id,
@@ -744,7 +760,7 @@ class TransactionService:
             )
 
             for inv_txn in inv_txns:
-                inv_txn.journal_entry_id = je.id
+                inv_txn.journal_entry_id = je.id if je else None
 
         return inv_txns, je
 
@@ -822,7 +838,7 @@ class TransactionService:
         )
 
         for inv_txn in inv_txns:
-            inv_txn.journal_entry_id = je.id
+            inv_txn.journal_entry_id = je.id if je else None
 
         return inv_txns, je
 
@@ -836,7 +852,7 @@ class TransactionService:
         reason: str,
         location_id: int = None,
         user_id: int = None,
-    ) -> Tuple[InventoryTransaction, GLJournalEntry]:
+    ) -> Tuple[InventoryTransaction, Optional[GLJournalEntry]]:
         """
         Adjust inventory based on physical count.
 
@@ -846,7 +862,8 @@ class TransactionService:
             - If overage: DR Inventory, CR Inv Adjustment (5030)
 
         Returns:
-            Tuple of (inventory transaction, journal entry)
+            Tuple of (inventory transaction, journal entry or None when the
+            variance is worth less than a cent)
         """
         variance = actual_qty - expected_qty
         if variance == 0:
@@ -897,6 +914,6 @@ class TransactionService:
             user_id=user_id,
         )
 
-        inv_txn.journal_entry_id = je.id
+        inv_txn.journal_entry_id = je.id if je else None
 
         return inv_txn, je
