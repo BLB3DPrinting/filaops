@@ -21,13 +21,24 @@ used the boxes then, rounded up per production order.
 
 ## Evidence
 
-`tests/services/test_shipping_materials_per_order.py`, 39 tests through `create_production_order`, `complete_operation` and `ship_order`.
-On `main`, 32 of them fail. No existing test was changed.
+`tests/services/test_shipping_materials_per_order.py`, 48 tests through `create_production_order`, `complete_operation` and `ship_order`.
+On `main`, 32 of the first 39 fail. No existing test was changed.
+
+## After review
+
+Codex (3) and CodeRabbit (7) reported eight different problems. All are fixed, each with a test except the changelog wording:
+
+- An order keeps the packaging it was created with. An edit to the routing applies to later orders.
+- Production orders on different routing versions each count for their own units. Cancelled ones count for nothing (found while fixing this).
+- Measured materials are used exactly as typed. Only counted ones are read as 1/n.
+- A unit that can't be converted no longer stops the shipment. Steps that are turned off are ignored.
+- `release_production_reservations` releases only what is still held, so a repeat call leaves other orders' reservations alone.
 
 ## Limits
 
 - **One-time effect on update:** units still in stock whose pack step was completed before the update had their boxes deducted then. Shipping them deducts
-  boxes again, because nothing records which units those were. Count packaging once after updating. The changelog says so.
+  boxes again, because nothing records which units those were. If the units aren't boxed yet, one count after updating settles it. If they are, the count has
+  to wait until they have shipped. The changelog says so.
 - The person packing can't correct the box count on the Shipping screen. #1154 suggested it. It is a feature and isn't in this fix.
 - Buy label, consolidated label, ship from stock and mark as shipped are separate endpoints with their own packaging rules. The web app doesn't call
   them, and they are not changed.
@@ -43,6 +54,6 @@ The board's address isn't available in this session.
 
 ## Local run
 
-`python -m pytest -q`, Python 3.12, Postgres 16: 8221 passed, 7 skipped. `main` on the same machine: 8182 passed, 7 skipped.
+`python -m pytest -q`, Python 3.12, Postgres 16: 8230 passed, 7 skipped. `main` on the same machine: 8182 passed, 7 skipped.
 
 Status checks on the final commit are in a comment on the pull request.

@@ -27,15 +27,16 @@ def whole_pieces(quantity: Union[Decimal, Fraction], unit: Optional[str]) -> Uni
     return Decimal(math.ceil(Fraction(quantity) - _ROUNDING_SLACK))
 
 
-def exact_share(quantity: Union[Decimal, int, str]) -> Fraction:
-    """The share of a piece that one unit uses, as the person meant it.
+def exact_share(quantity: Union[Decimal, int, str], unit: Optional[str]) -> Fraction:
+    """What one unit uses, as the person meant it.
 
     Six to a box is typed 0.1667 or 0.167, because 1/6 has no exact decimal.
     Taken literally, 6 x 0.1667 = 1.0002 rounds up to two boxes. A share within
-    0.25% of 1/n is read as 1/n; anything else is exact.
+    0.25% of 1/n is read as 1/n; anything else, and any measured quantity, is
+    exactly what was typed.
     """
     share = Fraction(Decimal(str(quantity)))
-    if 0 < share < 1:
+    if is_counted(unit) and 0 < share < 1:
         n = round(1 / share)
         if abs(share * n - 1) <= _SHARE_TOLERANCE:
             return Fraction(1, n)

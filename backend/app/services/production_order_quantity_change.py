@@ -79,7 +79,7 @@ def required_quantity_for_routing_material(
         # Six to a box, typed 0.1667, is one box for six units and not two.
         scrap = 1 + Fraction(Decimal(str(rom.scrap_factor or 0))) / 100
         units = Fraction(Decimal(str(order_quantity)))
-        return whole_pieces(exact_share(rom.quantity or 0) * units * scrap, rom.unit)
+        return whole_pieces(exact_share(rom.quantity or 0, rom.unit) * units * scrap, rom.unit)
     qty_required = rom.calculate_required_quantity(order_quantity)
     return round_up_counted_units(qty_required, rom.unit)
 

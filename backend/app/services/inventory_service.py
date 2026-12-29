@@ -1046,8 +1046,18 @@ def release_production_reservations(
             InventoryTransaction.product_id.in_(component_ids)
         )
     reservation_txns = reservation_query.all()
+    # Only what is still held: releasing twice would free other orders' share
+    # of the same shelf.
+    held = _get_net_reserved_by_component(db, production_order.id)
 
     for txn in reservation_txns:
+        release_qty = min(
+            Decimal(str(txn.quantity)), held.get(txn.product_id, Decimal("0"))
+        )
+        if release_qty <= 0:
+            continue
+        held[txn.product_id] -= release_qty
+
         # Decrease allocated quantity
         inventory = db.query(Inventory).filter(
             Inventory.product_id == txn.product_id,
@@ -1056,7 +1066,6 @@ def release_production_reservations(
         
         if inventory:
             current_allocated = Decimal(str(inventory.allocated_quantity))
-            release_qty = Decimal(str(txn.quantity))
             new_allocated = max(Decimal("0"), current_allocated - release_qty)
             
             inventory.allocated_quantity = new_allocated

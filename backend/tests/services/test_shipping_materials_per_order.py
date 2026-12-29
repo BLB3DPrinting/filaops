@@ -188,7 +188,7 @@ def test_measured_materials_are_not_rounded(db, shop, make_product):
     shop.stock(tape, 100)
     shop.ship(shop.sale((shop.product("0.1667", component_id=tape.id, unit="G"), 5)))
     txn = db.query(InventoryTransaction).filter(InventoryTransaction.product_id == tape.id).one()
-    assert Decimal("-0.84") < txn.quantity < Decimal("-0.83")
+    assert txn.quantity == Decimal("-0.8335")
 
 
 def test_the_books_get_the_boxes(db, shop):
@@ -209,5 +209,83 @@ def test_a_production_order_asks_for_the_boxes_it_will_use(shop, quantity, needs
 
 
 def test_shares_that_are_not_one_over_n_stay_as_typed():
-    assert exact_share("0.17") == Decimal("0.17") and exact_share("0.3") == Decimal("0.3") and exact_share("2") == 2
-    assert whole_pieces(exact_share("0.17") * 6, "EA") == 2 and whole_pieces(exact_share("0.333") * 3, "ea") == 1
+    assert [exact_share(x, "EA") for x in ("0.17", "0.3", "2")] == [Decimal("0.17"), Decimal("0.3"), 2]
+    assert whole_pieces(exact_share("0.17", "EA") * 6, "EA") == 2 and whole_pieces(exact_share("0.333", "ea") * 3, "ea") == 1
+    assert exact_share("0.1667", "G") == Decimal("0.1667") and exact_share("0.499", "KG") == Decimal("0.499")
+
+
+def _pack_line(db, item):
+    return db.query(RoutingOperationMaterial).join(RoutingOperation).join(Routing).filter(Routing.product_id == item.id).one()
+
+
+@pytest.mark.parametrize("edit", [{"quantity": Decimal("1")}, {"unit": "BOX"}, {"scrap_factor": Decimal("50")}])
+def test_editing_the_routing_does_not_change_an_order_already_made(db, shop, edit):
+    item = shop.product()
+    so = shop.sale((item, 12))
+    shop.make(item, 12, so)
+    for field, value in edit.items():
+        setattr(_pack_line(db, item), field, value)
+    db.flush()
+    shop.ship(so)
+    assert shop.boxes() == (2, 0)
+
+
+def test_an_order_made_before_the_update_ships_the_right_number(db, shop):
+    item = shop.product()
+    so = shop.sale((item, 12))
+    po = shop.make(item, 12, so)
+    next(m for op in po.operations for m in op.materials).quantity_required = Decimal("3")      # 12 x 0.1667, rounded up as it was
+    db.flush()
+    shop.ship(so)
+    assert shop.boxes() == (2, 0)
+
+
+def test_two_routing_versions_each_speak_for_their_own_units(db, shop):
+    item = shop.product()
+    so = shop.sale((item, 12))
+    shop.make(item, 6, so)
+    old = db.query(Routing).filter(Routing.product_id == item.id).one()
+    old.is_active, old.product_id = False, None                      # the second version is another routing for the same item
+    twin = shop.product()
+    db.query(Routing).filter(Routing.product_id == twin.id).one().product_id = item.id
+    db.flush()
+    shop.make(item, 6, so)
+    shop.ship(so)
+    assert shop.boxes() == (2, 0)
+
+
+def test_a_cancelled_order_asks_for_nothing(db, shop):
+    item = shop.product()
+    so = shop.sale((item, 12))
+    shop.make(item, 12, so).status = "cancelled"
+    shop.make(item, 12, so)
+    shop.ship(so)
+    assert shop.boxes() == (2, 0)
+
+
+def test_a_step_that_was_turned_off_uses_nothing(db, shop):
+    item = shop.product()
+    _pack_line(db, item).routing_operation.is_active = False
+    db.flush()
+    shop.ship(shop.sale((item, 6)))
+    assert shop.boxes() == (0, 0)
+
+
+def test_a_unit_that_cannot_be_converted_is_skipped_and_the_order_ships(shop):
+    bad, good = shop.product(unit="G"), shop.product()
+    shop.ship(shop.sale((bad, 6)))
+    assert shop.boxes() == (0, 0)
+    shop.ship(shop.sale((bad, 6), (good, 6)))
+    assert shop.boxes() == (1, 0)
+
+
+def test_a_second_call_leaves_other_orders_reservations_alone(db, shop):
+    item = shop.product()
+    so, other = shop.sale((item, 12)), shop.sale((item, 30))
+    shop.make(item, 12, so)
+    shop.make(item, 30, other)
+    assert shop.boxes() == (0, 7)
+    for _ in range(2):
+        inventory_service.consume_shipping_materials(db, so)
+        db.flush()
+        assert shop.boxes() == (2, 5)

@@ -27,6 +27,10 @@ from app.models.production_order import ProductionOrder, ProductionOrderOperatio
 from app.models.sales_order import SalesOrder
 from app.services.counted_units import exact_share, whole_pieces
 from app.services.operation_material_mapping import load_operation_type_stage_map, resolve_consume_stages
+from app.services.production_order_quantity_change import (
+    required_quantity_for_routing_material,
+    round_up_counted_units,
+)
 from app.services.uom_service import UOMConversionError
 
 logger = get_logger(__name__)
@@ -52,27 +56,50 @@ def is_shipping_step(operation, type_map: Dict[str, List[str]]) -> bool:
 
 def _template_use(rom: RoutingOperationMaterial, component_id: int, units: Fraction) -> Use:
     scrap = 1 + Fraction(Decimal(str(rom.scrap_factor or 0))) / 100
-    each = exact_share(rom.quantity or 0)
+    each = exact_share(rom.quantity or 0, rom.unit)
     return Use(component_id, rom.unit, each * (units if rom.quantity_per == "unit" else 1) * scrap)
 
 
+def _still_says(rom: Optional[RoutingOperationMaterial], row: ProductionOrderOperationMaterial, ordered: Decimal) -> bool:
+    """Whether the routing line still gives what the order was created with.
+
+    The order keeps its own figure; an edit to the routing is for later orders.
+    The second figure is what an order created before shares were read as 1/n has.
+    """
+    if rom is None or (rom.unit or "").upper() != (row.unit or "").upper():
+        return False
+    planned = Decimal(str(row.quantity_required or 0)).quantize(_STORED)
+    return planned in {
+        Decimal(required_quantity_for_routing_material(rom, ordered)).quantize(_STORED),
+        round_up_counted_units(rom.calculate_required_quantity(ordered), rom.unit).quantize(_STORED),
+    }
+
+
 def _uses_from_orders(rows: List[ProductionOrderOperationMaterial], units: Fraction) -> List[Use]:
-    """From the sale's own production orders. Split orders repeat a routing line; it counts once."""
-    uses, seen = [], set()
-    loose: Dict[tuple, List[Fraction]] = defaultdict(lambda: [Fraction(0), Fraction(0)])
+    """From the sale's own production orders, each speaking for its part of the units.
+
+    An order that makes only some of them speaks for the rest too. A quantity
+    per batch or per order counts once however many orders the sale is split into.
+    """
+    ordered = {
+        row.operation.production_order_id: Fraction(Decimal(str(row.operation.production_order.quantity_ordered or 0)))
+        for row in rows
+    }
+    total = sum(ordered.values())
+    uses, counted_once = [], set()
     for row in rows:
+        made = ordered[row.operation.production_order_id]
+        part = units * made / total if total else units
         rom = row.routing_material
-        if rom is not None:
-            if (rom.id, row.component_id) not in seen:
-                seen.add((rom.id, row.component_id))
-                uses.append(_template_use(rom, row.component_id, units))
-            continue
-        ordered = Fraction(Decimal(str(row.operation.production_order.quantity_ordered or 0)))
-        total = loose[(row.component_id, row.unit, row.operation.sequence)]
-        total[0] += Fraction(Decimal(str(row.quantity_required or 0)))
-        total[1] += ordered
-    for (component_id, unit, _), (required, ordered) in loose.items():
-        uses.append(Use(component_id, unit, required / ordered * units if ordered else required))
+        if _still_says(rom, row, row.operation.production_order.quantity_ordered or 0):
+            if rom.quantity_per != "unit":
+                if (rom.id, row.component_id) in counted_once:
+                    continue
+                counted_once.add((rom.id, row.component_id))
+            uses.append(_template_use(rom, row.component_id, part))
+        else:
+            required = Fraction(Decimal(str(row.quantity_required or 0)))
+            uses.append(Use(row.component_id, row.unit, required / made * part if made else required))
     return uses
 
 
@@ -80,7 +107,9 @@ def _uses_from_routing(db: Session, product_id: int, units: Fraction, type_map) 
     routing = db.query(Routing).filter(Routing.product_id == product_id, Routing.is_active.is_(True)).first()
     if routing is None:
         return []
-    steps = db.query(RoutingOperation).filter(RoutingOperation.routing_id == routing.id).order_by(RoutingOperation.sequence)
+    steps = db.query(RoutingOperation).filter(
+        RoutingOperation.routing_id == routing.id, RoutingOperation.is_active.is_(True)
+    ).order_by(RoutingOperation.sequence)
     return [
         _template_use(rom, rom.component_id, units)
         for step in steps if is_shipping_step(step, type_map)
@@ -94,7 +123,7 @@ def _uses_from_bom(db: Session, product_id: int, units: Fraction, covered: Itera
         return []
     lines = db.query(BOMLine).filter(BOMLine.bom_id == bom.id, BOMLine.consume_stage == STAGE).all()
     return [
-        Use(line.component_id, line.unit, exact_share(line.quantity or 0) * units, from_bom=True)
+        Use(line.component_id, line.unit, exact_share(line.quantity or 0, line.unit) * units, from_bom=True)
         for line in lines if not line.is_cost_only and line.component_id not in covered
     ]
 
@@ -155,6 +184,7 @@ def consume_for_shipment(
     type_map = load_operation_type_stage_map(db)
     location = inventory.get_or_create_default_location(db)
     all_rows: List[ProductionOrderOperationMaterial] = []
+    pending: List[ProductionOrderOperationMaterial] = []
     need: Dict[int, Fraction] = defaultdict(Fraction)
     components: Dict[int, Product] = {}
 
@@ -162,17 +192,20 @@ def consume_for_shipment(
         orders = db.query(ProductionOrder).filter(
             ProductionOrder.sales_order_id == sales_order.id, ProductionOrder.product_id == product_id
         ).order_by(ProductionOrder.id).all()
-        rows, reserved = [], set()
+        rows, live, reserved = [], [], set()
         for po in orders:
             po_rows = [r for r in inventory._get_all_op_material_rows(db, po.id) if is_shipping_step(r.operation, type_map)]
             rows += po_rows
+            if po.status != "cancelled":
+                live += po_rows
             stage_ids = inventory._get_stage_component_ids(db, po, STAGE, type_map)
             net = inventory._get_net_reserved_by_component(db, po.id)
             reserved |= {c for c, quantity in net.items() if quantity > 0 and c in stage_ids}
             inventory.release_production_reservations(db, po, created_by, component_ids=stage_ids)
         all_rows += rows
 
-        uses = _uses_from_orders(rows, units) if rows else _uses_from_routing(db, product_id, units, type_map)
+        pending += [row for row in live if row.status != "consumed"]
+        uses = _uses_from_orders(live, units) if live else _uses_from_routing(db, product_id, units, type_map)
         uses += _uses_from_bom(db, product_id, units, {u.component_id for u in uses})
         if reserved and not uses:
             raise inventory.MaterialConsumptionError(
@@ -186,13 +219,14 @@ def consume_for_shipment(
                 logger.error("Shipping material %s not found for SO %s, skipping", use.component_id, sales_order.order_number)
                 continue
             try:
-                need[component.id] += _in_stock_unit(db, use, component, sales_order.order_number)
+                amount = _in_stock_unit(db, use, component, sales_order.order_number)
             except UOMConversionError as error:
                 if use.from_bom:
                     raise
                 logger.error("Shipping material %s on SO %s skipped: %s", component.sku, sales_order.order_number, error)
                 continue
             components[component.id] = component
+            need[component.id] += amount
 
     used = _already_used(db, sales_order, all_rows)
     transactions = []
@@ -200,8 +234,8 @@ def consume_for_shipment(
         component = components[component_id]
         left = max(Fraction(whole_pieces(quantity, component.unit)) - used[component_id], Fraction(0))
         # The production orders' own rows first, so each keeps its transaction.
-        for row in all_rows:
-            if row.component_id != component_id or row.status == "consumed":
+        for row in pending:
+            if row.component_id != component_id:
                 continue
             required = Use(component_id, row.unit, Fraction(Decimal(str(row.quantity_required or 0))))
             available = _in_stock_unit(db, required, component, sales_order.order_number)
