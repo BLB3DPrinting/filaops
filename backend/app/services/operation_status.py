@@ -43,6 +43,7 @@ def get_operation_with_validation(
 
     Locks the order row and reloads it, like the print and QC endpoints, so a
     receipt posted by one of them is seen before this change posts another.
+    The sale is locked first, the order whole-order completion uses.
 
     Returns:
         Tuple of (ProductionOrder, ProductionOrderOperation)
@@ -50,6 +51,10 @@ def get_operation_with_validation(
     Raises:
         OperationError: If PO or operation not found, or operation doesn't belong to PO
     """
+    sales_order_id = db.query(ProductionOrder.sales_order_id).filter(
+        ProductionOrder.id == po_id
+    ).scalar()
+    lock_sale_before_receipt(db, sales_order_id)
     po = db.get(
         ProductionOrder, po_id,
         populate_existing=True, with_for_update={"of": ProductionOrder},
@@ -184,12 +189,18 @@ def update_po_status(
     - Adds finished goods to inventory via process_production_completion
     - Syncs parent sales order status via sync_on_production_complete
 
+    A 'printed' order whose operations are all done stays 'printed': passing QC
+    completes it and posts the receipt.
+
     user_id attributes the completion journal entry (#892): the
     complete-operation path passes the acting user's id; callers without
     user context (start/skip) leave it None.
     """
     new_status = derive_po_status(po)
     old_status = po.status
+
+    if old_status == 'printed' and new_status in ('complete', 'short'):
+        return
 
     if old_status != new_status:
         po.status = new_status

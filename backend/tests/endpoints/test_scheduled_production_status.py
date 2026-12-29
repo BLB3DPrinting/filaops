@@ -128,18 +128,27 @@ class TestScheduledProductionStatus:
         update_po_status(db, po, created_by="test")
         db.flush()
 
-        receipts = db.query(InventoryTransaction).filter(
+        received = db.query(InventoryTransaction).filter(
             InventoryTransaction.reference_type == "production_order",
             InventoryTransaction.reference_id == po.id,
             InventoryTransaction.product_id == product.id,
             InventoryTransaction.transaction_type == "receipt",
-        ).all()
+        )
+        if path == "complete-print":
+            # The parts still need QC, which is what receives them.
+            assert po.status == "printed"
+            assert received.count() == 0
+            resp = client.post(f"{SHIP}/queue/{po.id}/pass-qc")
+            assert resp.status_code == 200, resp.text
+            db.refresh(po)
+
+        receipts = received.all()
         assert [int(txn.quantity) for txn in receipts] == [4]
         assert po.completed_at is not None
         assert po.actual_end == printed_at
 
     def test_operation_completion_locks_and_reloads_the_order(
-        self, db, make_product, make_production_order, make_work_center
+        self, db, make_product, make_production_order, make_work_center, make_sales_order
     ):
         """QC can post the receipt after this session loaded the order."""
         from sqlalchemy import event, update
@@ -149,7 +158,8 @@ class TestScheduledProductionStatus:
         from app.services.operation_status import complete_operation
 
         po = make_production_order(
-            product_id=make_product().id, status="in_progress", quantity=4
+            product_id=make_product().id, status="in_progress", quantity=4,
+            sales_order_id=make_sales_order().id,
         )
         operation = ProductionOrderOperation(
             production_order_id=po.id, work_center_id=make_work_center().id,
@@ -178,7 +188,9 @@ class TestScheduledProductionStatus:
         finally:
             event.remove(connection, "before_cursor_execute", record)
 
-        assert "FOR UPDATE OF production_orders" in statements[0]
+        locks = [text for text in statements if "FOR UPDATE OF" in text]
+        assert "FOR UPDATE OF sales_orders" in locks[0]
+        assert "FOR UPDATE OF production_orders" in locks[1]
         assert po.completed_at == received_at
         assert db.query(InventoryTransaction).filter(
             InventoryTransaction.reference_type == "production_order",
