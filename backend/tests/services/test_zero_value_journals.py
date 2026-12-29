@@ -11,7 +11,6 @@ import pytest
 from app.models.accounting import GLJournalEntry, GLJournalEntryLine
 from app.models.inventory import Inventory
 from app.services.inventory_transaction_service import batch_update_inventory
-from app.services.reconciliation_service import post_reconciliation_baseline
 from app.services.transaction_service import ReceiptItem, TransactionService
 
 
@@ -78,6 +77,40 @@ def test_a_free_receipt_and_a_costed_one_share_an_entry(db, free_item, cheap_gra
     assert entry is None and txns[0].journal_entry_id is None and _on_hand(db, free_item) == 10
 
 
-def test_entries_that_do_not_balance_are_still_refused(db):
+def _post(db, *lines):
+    entry = TransactionService(db).create_journal_entry("t", [(code, Decimal(amount), side) for code, amount, side in lines])
+    db.flush()
+    if entry is None:
+        return None
+    rows = db.query(GLJournalEntryLine).filter(GLJournalEntryLine.journal_entry_id == entry.id).order_by(
+        GLJournalEntryLine.line_order).all()
+    db.expire_all()
+    return [str(x.debit_amount or -x.credit_amount) for x in rows]
+
+
+@pytest.mark.parametrize("lines, stored", [
+    # A receipt whose small lines vanish still adds up to what is owed.
+    ([("1230", "0.007", "DR"), ("1220", "0.004", "DR"), ("1200", "0.004", "DR"), ("2000", "0.015", "CR")], ["0.01", "0.01", "-0.02"]),
+    ([("1230", "0.004", "DR"), ("1220", "0.004", "DR"), ("1200", "1.00", "DR"), ("2000", "1.008", "CR")], ["0.01", "1.00", "-1.01"]),
+    ([("1230", "0.004", "DR"), ("1220", "0.004", "DR"), ("2000", "0.008", "CR")], ["0.01", "-0.01"]),
+    # Lines that all round up don't add cents nobody owes.
+    ([("1200", "0.006", "DR")] * 10 + [("2000", "0.06", "CR")], ["0.01"] * 6 + ["-0.06"]),
+    # A cent of difference between the sides was always tolerated. It is no longer stored.
+    ([("1200", "0.99", "DR"), ("2000", "1.00", "CR")], ["1.00", "-1.00"]),
+    ([("1200", "12.34", "DR"), ("1230", "0.66", "DR"), ("2000", "13", "CR")], ["12.34", "0.66", "-13.00"]),
+    ([("1200", "0", "DR"), ("2000", "0", "CR")], None),
+])
+def test_what_is_stored_balances_to_the_cent(db, lines, stored):
+    assert _post(db, *lines) == stored
+
+
+@pytest.mark.parametrize("lines", [
+    [("1200", "5", "DR"), ("5030", "4", "CR")],
+    [("1200", "0.004", "DR"), ("5030", "0.10", "CR")],
+    [("5030", "0.10", "CR")],
+])
+def test_entries_that_do_not_balance_are_still_refused(db, lines):
+    before = _entries(db)
     with pytest.raises(ValueError, match="not balanced"):
-        TransactionService(db).create_journal_entry("bad", [("1200", Decimal("5"), "DR"), ("5030", Decimal("4"), "CR")])
+        _post(db, *lines)
+    assert _entries(db) == before

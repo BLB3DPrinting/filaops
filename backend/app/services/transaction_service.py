@@ -14,7 +14,7 @@ Usage:
     db.commit()  # Caller commits
 """
 from datetime import date, datetime, timezone
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import List, Tuple, Optional, NamedTuple
 
 from sqlalchemy.orm import Session
@@ -154,9 +154,41 @@ class TransactionService:
         )
 
     @staticmethod
-    def _to_cents(amount: Decimal) -> Decimal:
-        """What the Numeric(10, 2) amount columns will store."""
-        return Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    def _in_cents(
+        lines: List[Tuple[str, Decimal, str]],
+    ) -> List[Tuple[str, Decimal, str]]:
+        """The lines as the Numeric(10, 2) columns will store them, balanced.
+
+        Rounding each line by itself can leave the two sides a cent apart. So
+        the total is rounded once, every line is rounded down, and each side's
+        missing cents go to the lines that lost the most. Lines left at zero
+        are dropped: the database refuses them. Empty when the whole entry is
+        worth less than half a cent.
+
+        Raises ValueError when the sides differ by more than a cent.
+        """
+        cent = Decimal("0.01")
+        amounts = [Decimal(str(amount)) for _, amount, _ in lines]
+        sides = {
+            side: [i for i, line in enumerate(lines) if line[2] == side]
+            for side in ("DR", "CR")
+        }
+        totals = {side: sum((amounts[i] for i in ids), Decimal("0")) for side, ids in sides.items()}
+        total = max(totals.values()).quantize(cent, rounding=ROUND_HALF_UP)
+        if abs(totals["DR"] - totals["CR"]) > cent or (total and not all(sides.values())):
+            raise ValueError(f"Journal entry not balanced: DR={totals['DR']}, CR={totals['CR']}")
+
+        stored = [amount.quantize(cent, rounding=ROUND_FLOOR) for amount in amounts]
+        for ids in sides.values():
+            missing = int((total - sum((stored[i] for i in ids), Decimal("0"))) / cent)
+            by_loss = sorted(ids, key=lambda i: amounts[i] - stored[i], reverse=True)
+            for turn in range(missing):
+                stored[by_loss[turn % len(by_loss)]] += cent
+        return [
+            (code, amount, side)
+            for (code, _, side), amount in zip(lines, stored)
+            if amount
+        ]
 
     def _create_journal_entry(
         self,
@@ -180,17 +212,16 @@ class TransactionService:
                 (e.g. the #880 completion-GL backfill) backdate entries.
 
         Returns:
-            GLJournalEntry with lines attached, or None when nothing on one
-            side reaches a cent. The columns hold cents, and the database
-            refuses a line that is zero on both sides
-            (chk_gl_journal_entry_lines_debit_or_credit), so an item with no
-            cost or a fraction of a cent has no entry to make.
+            GLJournalEntry with lines attached, or None when the entry is
+            worth less than half a cent. The database refuses a line that is
+            zero on both sides (chk_gl_journal_entry_lines_debit_or_credit),
+            so an item with no cost has no entry to make.
 
         Raises:
             ValueError: If entry doesn't balance
         """
-        lines = [line for line in lines if self._to_cents(line[1])]
-        if {side for _, _, side in lines} != {"DR", "CR"}:
+        lines = self._in_cents(lines)
+        if not lines:
             return None
 
         je = GLJournalEntry(
@@ -207,9 +238,6 @@ class TransactionService:
         self.db.add(je)
         self.db.flush()  # Get ID for lines
 
-        total_dr = Decimal("0")
-        total_cr = Decimal("0")
-
         for idx, (account_code, amount, dr_cr) in enumerate(lines):
             account_id = self._get_account_id(account_code)
 
@@ -221,15 +249,6 @@ class TransactionService:
                 line_order=idx,
             )
             self.db.add(line)
-
-            if dr_cr == 'DR':
-                total_dr += amount
-            else:
-                total_cr += amount
-
-        # Validate balanced (within penny for rounding)
-        if abs(total_dr - total_cr) > Decimal("0.01"):
-            raise ValueError(f"Journal entry not balanced: DR={total_dr}, CR={total_cr}")
 
         return je
 
