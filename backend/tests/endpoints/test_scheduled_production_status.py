@@ -197,3 +197,48 @@ class TestScheduledProductionStatus:
             InventoryTransaction.reference_id == po.id,
             InventoryTransaction.transaction_type == "receipt",
         ).count() == 0
+
+    def test_printed_order_waits_for_qc_while_operations_run(
+        self, client, db, make_product, make_production_order, make_work_center,
+        make_sales_order,
+    ):
+        """Starting a leftover operation must not take the order out of QC."""
+        from sqlalchemy import event
+
+        from app.models.production_order import ProductionOrderOperation
+        from app.services.operation_status import update_po_status
+
+        product = make_product(standard_cost=Decimal("5"))
+        po = make_production_order(
+            product_id=product.id, status="in_progress", quantity=4,
+            sales_order_id=make_sales_order().id,
+        )
+        work_center = make_work_center()
+        for sequence, status in ((10, "complete"), (20, "running")):
+            db.add(ProductionOrderOperation(
+                production_order_id=po.id, work_center_id=work_center.id,
+                sequence=sequence, status=status, planned_run_minutes=60,
+            ))
+        db.flush()
+        resp = client.post(f"{SHIP}/queue/{po.id}/complete-print", json={"qty_good": 4})
+        assert resp.status_code == 200, resp.text
+        db.refresh(po)
+        update_po_status(db, po, created_by="test")
+        assert po.status == "printed"
+        db.flush()
+
+        locks = []
+
+        def record(conn, cursor, statement, *args):
+            if "FOR UPDATE OF" in statement:
+                locks.append(statement)
+
+        connection = db.connection()
+        event.listen(connection, "before_cursor_execute", record)
+        try:
+            resp = client.post(f"{SHIP}/queue/{po.id}/pass-qc")
+        finally:
+            event.remove(connection, "before_cursor_execute", record)
+        assert resp.status_code == 200, resp.text
+        assert "FOR UPDATE OF sales_orders" in locks[0]
+        assert "FOR UPDATE OF production_orders" in locks[1]

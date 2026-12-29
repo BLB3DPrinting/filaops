@@ -38,6 +38,7 @@ def test_qc_uses_saved_quantity_and_holds_short_shipments(monkeypatch, good, scr
     sales = SimpleNamespace(id=2, status="in_production")
     product = SimpleNamespace(standard_cost=Decimal("1.00"), sku="TEST")
     rows = {queue.ProductionOrder: po, queue.ProductionOrder.id: None,
+            queue.ProductionOrder.sales_order_id: None, queue.SalesOrder.id: None,
             queue.SalesOrder: sales, queue.Product: product,
             queue.Inventory: SimpleNamespace(on_hand_quantity=good)}
     db = Mock()

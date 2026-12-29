@@ -189,8 +189,8 @@ def update_po_status(
     - Adds finished goods to inventory via process_production_completion
     - Syncs parent sales order status via sync_on_production_complete
 
-    A 'printed' order whose operations are all done stays 'printed': passing QC
-    completes it and posts the receipt.
+    A 'printed' order stays 'printed' whatever its operations do: only QC moves
+    it on, and passing QC posts the receipt.
 
     user_id attributes the completion journal entry (#892): the
     complete-operation path passes the acting user's id; callers without
@@ -199,7 +199,7 @@ def update_po_status(
     new_status = derive_po_status(po)
     old_status = po.status
 
-    if old_status == 'printed' and new_status in ('complete', 'short'):
+    if old_status == 'printed':
         return
 
     if old_status != new_status:

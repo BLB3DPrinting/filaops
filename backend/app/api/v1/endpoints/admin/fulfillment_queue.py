@@ -985,6 +985,10 @@ async def pass_quality_check(
     NOTE: Materials are consumed in complete_print(), NOT here.
     FG receipt happens HERE because parts should only enter inventory after QC.
     """
+    # Lock the sale before the order, like operation completion does.
+    status_sync_service.lock_sale_before_receipt(db, db.query(ProductionOrder.sales_order_id).filter(
+        ProductionOrder.id == production_order_id
+    ).scalar())
     po = (
         db.query(ProductionOrder)
         .filter(ProductionOrder.id == production_order_id)
@@ -1018,7 +1022,8 @@ async def pass_quality_check(
     if qc_notes:
         po.notes = (po.notes + "\n" if po.notes else "") + f"[{datetime.now(timezone.utc).isoformat()}] QC Passed: {qc_notes}"
 
-    # Match shipping's lock order: lock the sale before taking the journal lock.
+    # The linked sale is already locked; a legacy quote's sale is locked here,
+    # still before the journal lock.
     sales_order = None
     sales_query = db.query(SalesOrder).with_for_update(of=SalesOrder).populate_existing()
     if po.sales_order_id:
