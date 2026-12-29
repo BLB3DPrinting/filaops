@@ -108,6 +108,7 @@ def test_what_is_stored_balances_to_the_cent(db, lines, stored):
     [("1200", "5", "DR"), ("5030", "4", "CR")],
     [("1200", "0.004", "DR"), ("5030", "0.10", "CR")],
     [("5030", "0.10", "CR")],
+    [("1200", "0.00", "DR"), ("5030", "0.01", "CR")],
 ])
 def test_entries_that_do_not_balance_are_still_refused(db, lines):
     before = _entries(db)

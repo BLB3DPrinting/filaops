@@ -40,6 +40,6 @@ The board's address isn't available in this session.
 
 ## Local run
 
-`python -m pytest -q`, Python 3.12, Postgres 16: 8199 passed, 7 skipped. `main` on the same machine: 8182 passed, 7 skipped.
+`python -m pytest -q`, Python 3.12, Postgres 16: 8200 passed, 7 skipped. `main` on the same machine: 8182 passed, 7 skipped.
 
 Status checks on the final commit are in a comment on the pull request.

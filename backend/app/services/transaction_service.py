@@ -175,7 +175,7 @@ class TransactionService:
         }
         totals = {side: sum((amounts[i] for i in ids), Decimal("0")) for side, ids in sides.items()}
         total = max(totals.values()).quantize(cent, rounding=ROUND_HALF_UP)
-        if abs(totals["DR"] - totals["CR"]) > cent or (total and not all(sides.values())):
+        if abs(totals["DR"] - totals["CR"]) > cent or (total and not all(totals.values())):
             raise ValueError(f"Journal entry not balanced: DR={totals['DR']}, CR={totals['CR']}")
 
         stored = [amount.quantize(cent, rounding=ROUND_FLOOR) for amount in amounts]
