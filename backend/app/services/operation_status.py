@@ -191,8 +191,11 @@ def update_po_status(
 
         if new_status == 'in_progress' and not po.actual_start:
             po.actual_start = datetime.now(timezone.utc)
-        elif new_status == 'complete' and not po.actual_end:
-            po.actual_end = datetime.now(timezone.utc)
+        elif new_status == 'complete' and not po.completed_at:
+            # completed_at marks the finished-goods receipt. actual_end does not:
+            # fulfillment records it when printing ends, before the receipt.
+            if not po.actual_end:
+                po.actual_end = datetime.now(timezone.utc)
             po.completed_at = datetime.now(timezone.utc)
 
             # Route the finished order into the QC inspection queue

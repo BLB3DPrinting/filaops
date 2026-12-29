@@ -1,5 +1,8 @@
 """`scheduled` is a real production order status, and start and end times are stored (#865)."""
 from datetime import datetime, timedelta
+from decimal import Decimal
+
+import pytest
 
 SHIP = "/api/v1/admin/fulfillment"
 
@@ -83,3 +86,54 @@ class TestScheduledProductionStatus:
         [operation] = resp.json()
         assert operation["scheduled_start"].startswith("2026-01-05T09:00")
         assert operation["scheduled_end"].startswith("2026-01-05T10:00")
+
+    @pytest.mark.parametrize("path", ["complete-print", "bulk-update", "pass-qc"])
+    def test_finished_goods_are_received_once(
+        self, client, db, make_product, make_production_order, make_work_center, path
+    ):
+        """An end time stored by fulfillment neither blocks nor repeats the receipt."""
+        from app.models.inventory import InventoryTransaction
+        from app.models.production_order import ProductionOrderOperation
+        from app.services.operation_status import update_po_status
+
+        product = make_product(standard_cost=Decimal("5"))
+        po = make_production_order(product_id=product.id, status="in_progress", quantity=4)
+        operation = ProductionOrderOperation(
+            production_order_id=po.id, work_center_id=make_work_center().id,
+            sequence=10, status="running", planned_run_minutes=60,
+        )
+        db.add(operation)
+        db.flush()
+
+        if path == "bulk-update":
+            resp = client.post(
+                f"{SHIP}/bulk-update",
+                json={"production_order_ids": [po.id], "new_status": "completed"},
+            )
+            po.quantity_completed = 4
+            db.flush()
+        else:
+            resp = client.post(f"{SHIP}/queue/{po.id}/complete-print", json={"qty_good": 4})
+            if path == "pass-qc":
+                assert resp.status_code == 200, resp.text
+                resp = client.post(f"{SHIP}/queue/{po.id}/pass-qc")
+        assert resp.status_code == 200, resp.text
+        db.refresh(po)
+        printed_at = po.actual_end
+        assert printed_at is not None
+
+        operation.status = "complete"
+        db.flush()
+        db.refresh(po, ["operations"])
+        update_po_status(db, po, created_by="test")
+        db.flush()
+
+        receipts = db.query(InventoryTransaction).filter(
+            InventoryTransaction.reference_type == "production_order",
+            InventoryTransaction.reference_id == po.id,
+            InventoryTransaction.product_id == product.id,
+            InventoryTransaction.transaction_type == "receipt",
+        ).all()
+        assert [int(txn.quantity) for txn in receipts] == [4]
+        assert po.completed_at is not None
+        assert po.actual_end == printed_at

@@ -1011,6 +1011,7 @@ async def pass_quality_check(
     shortfall = max(0, po.quantity_ordered - qty_good)
 
     po.status = "completed"
+    po.completed_at = datetime.now(timezone.utc)
     # Don't overwrite actual_end - it was set in complete_print when printing finished
     # po.actual_end should already be set
 
