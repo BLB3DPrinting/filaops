@@ -75,11 +75,6 @@ class ReceiptItem(NamedTuple):
     lot_number: Optional[str] = None
 
 
-def _to_cents(amount: Decimal) -> Decimal:
-    """What the Numeric(10, 2) amount columns will store."""
-    return Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-
 class TransactionService:
     """
     Atomic transaction handler for inventory + accounting.
@@ -158,6 +153,11 @@ class TransactionService:
             entry_date=entry_date,
         )
 
+    @staticmethod
+    def _to_cents(amount: Decimal) -> Decimal:
+        """What the Numeric(10, 2) amount columns will store."""
+        return Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
     def _create_journal_entry(
         self,
         description: str,
@@ -189,7 +189,7 @@ class TransactionService:
         Raises:
             ValueError: If entry doesn't balance
         """
-        lines = [line for line in lines if _to_cents(line[1])]
+        lines = [line for line in lines if self._to_cents(line[1])]
         if {side for _, _, side in lines} != {"DR", "CR"}:
             return None
 
