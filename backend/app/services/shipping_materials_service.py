@@ -68,6 +68,8 @@ def _still_says(rom: Optional[RoutingOperationMaterial], row: ProductionOrderOpe
     """
     if rom is None or (rom.unit or "").upper() != (row.unit or "").upper():
         return False
+    if rom.updated_at and row.created_at and rom.updated_at > row.created_at:
+        return False  # 1/6 and 1/12 both ask for one box for six units, so the figure alone can't tell
     planned = Decimal(str(row.quantity_required or 0)).quantize(_STORED)
     return planned in {
         Decimal(required_quantity_for_routing_material(rom, ordered)).quantize(_STORED),
@@ -196,7 +198,7 @@ def consume_for_shipment(
         for po in orders:
             po_rows = [r for r in inventory._get_all_op_material_rows(db, po.id) if is_shipping_step(r.operation, type_map)]
             rows += po_rows
-            if po.status != "cancelled":
+            if po.status not in ("cancelled", "scrapped"):
                 live += po_rows
             stage_ids = inventory._get_stage_component_ids(db, po, STAGE, type_map)
             net = inventory._get_net_reserved_by_component(db, po.id)

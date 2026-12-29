@@ -230,6 +230,18 @@ def test_editing_the_routing_does_not_change_an_order_already_made(db, shop, edi
     assert shop.boxes() == (2, 0)
 
 
+def test_an_edit_that_rounds_the_same_does_not_change_an_order_either(db, shop):
+    a, b = shop.product(), shop.product()
+    so = shop.sale((a, 6), (b, 6))
+    shop.make(a, 6, so)
+    shop.make(b, 6, so)
+    for item in (a, b):
+        _pack_line(db, item).quantity = Decimal("0.083333")          # twelve to a box from now on
+    db.flush()
+    shop.ship(so)
+    assert shop.boxes() == (2, 0)
+
+
 def test_an_order_made_before_the_update_ships_the_right_number(db, shop):
     item = shop.product()
     so = shop.sale((item, 12))
@@ -254,13 +266,20 @@ def test_two_routing_versions_each_speak_for_their_own_units(db, shop):
     assert shop.boxes() == (2, 0)
 
 
-def test_a_cancelled_order_asks_for_nothing(db, shop):
-    item = shop.product()
+@pytest.mark.parametrize("status", ["cancelled", "scrapped"])
+def test_an_order_that_made_nothing_asks_for_nothing(db, shop, make_product, status):
+    """Its replacement was made after the box on the routing changed: only the new box is used."""
+    item, bigger = shop.product(), make_product(item_type="packaging", average_cost=Decimal("0.80"))
+    shop.stock(bigger, 100)
     so = shop.sale((item, 12))
-    shop.make(item, 12, so).status = "cancelled"
+    shop.make(item, 12, so).status = status
+    _pack_line(db, item).component_id = bigger.id
+    db.flush()
+    db.expire_all()
     shop.make(item, 12, so)
     shop.ship(so)
-    assert shop.boxes() == (2, 0)
+    assert shop.boxes() == (0, 0)
+    assert db.query(Inventory).filter(Inventory.product_id == bigger.id).one().on_hand_quantity == 98
 
 
 def test_a_step_that_was_turned_off_uses_nothing(db, shop):
