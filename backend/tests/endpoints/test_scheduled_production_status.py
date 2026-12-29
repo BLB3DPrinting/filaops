@@ -137,3 +137,51 @@ class TestScheduledProductionStatus:
         assert [int(txn.quantity) for txn in receipts] == [4]
         assert po.completed_at is not None
         assert po.actual_end == printed_at
+
+    def test_operation_completion_locks_and_reloads_the_order(
+        self, db, make_product, make_production_order, make_work_center
+    ):
+        """QC can post the receipt after this session loaded the order."""
+        from sqlalchemy import event, update
+
+        from app.models.inventory import InventoryTransaction
+        from app.models.production_order import ProductionOrder, ProductionOrderOperation
+        from app.services.operation_status import complete_operation
+
+        po = make_production_order(
+            product_id=make_product().id, status="in_progress", quantity=4
+        )
+        operation = ProductionOrderOperation(
+            production_order_id=po.id, work_center_id=make_work_center().id,
+            sequence=10, status="running", planned_run_minutes=60,
+        )
+        db.add(operation)
+        db.flush()
+        db.refresh(po)
+        received_at = datetime(2026, 1, 5, 17)
+        db.execute(
+            update(ProductionOrder).where(ProductionOrder.id == po.id)
+            .values(status="completed", completed_at=received_at)
+            .execution_options(synchronize_session=False)
+        )
+        assert po.completed_at is None  # still the stale copy
+
+        statements = []
+
+        def record(conn, cursor, statement, *args):
+            statements.append(statement)
+
+        connection = db.connection()
+        event.listen(connection, "before_cursor_execute", record)
+        try:
+            complete_operation(db, po.id, operation.id, quantity_completed=Decimal("4"))
+        finally:
+            event.remove(connection, "before_cursor_execute", record)
+
+        assert "FOR UPDATE OF production_orders" in statements[0]
+        assert po.completed_at == received_at
+        assert db.query(InventoryTransaction).filter(
+            InventoryTransaction.reference_type == "production_order",
+            InventoryTransaction.reference_id == po.id,
+            InventoryTransaction.transaction_type == "receipt",
+        ).count() == 0

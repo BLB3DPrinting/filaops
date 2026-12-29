@@ -41,13 +41,19 @@ def get_operation_with_validation(
     """
     Get operation and validate it belongs to the specified PO.
 
+    Locks the order row and reloads it, like the print and QC endpoints, so a
+    receipt posted by one of them is seen before this change posts another.
+
     Returns:
         Tuple of (ProductionOrder, ProductionOrderOperation)
 
     Raises:
         OperationError: If PO or operation not found, or operation doesn't belong to PO
     """
-    po = db.get(ProductionOrder, po_id)
+    po = db.get(
+        ProductionOrder, po_id,
+        populate_existing=True, with_for_update={"of": ProductionOrder},
+    )
     if not po:
         raise OperationError(f"Production order {po_id} not found", 404)
 
