@@ -16,6 +16,8 @@ from app.models.manufacturing import Resource
 from app.services.operation_blocking import check_operation_blocking
 from app.services.resource_scheduling import check_resource_available_now
 from app.services.inventory_service import consume_operation_material, process_production_completion
+from app.services.operation_material_mapping import load_operation_type_stage_map
+from app.services.shipping_materials_service import is_shipping_step
 from app.services.status_sync_service import lock_sale_before_receipt, sync_on_production_complete
 
 
@@ -250,6 +252,8 @@ def consume_operation_materials(
     - Links transaction back to material record
     - Tracks lot consumption for traceability
 
+    A PACK/SHIP/LABEL step consumes nothing here: see below.
+
     Note: This consumes the full planned amount regardless of yield.
     For 3D printing, filament is fully consumed whether the part is good or bad.
 
@@ -263,6 +267,11 @@ def consume_operation_materials(
         List of consumed material summaries
     """
     consumed_materials = []
+
+    # Packing materials belong to the shipment, which may hold several products.
+    # shipping_materials_service uses them when the sales order ships.
+    if is_shipping_step(op, load_operation_type_stage_map(db)):
+        return consumed_materials
 
     # Get materials for this operation
     materials = db.query(ProductionOrderOperationMaterial).filter(

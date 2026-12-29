@@ -11,9 +11,9 @@ the original quantity's filament on top of what the child consumes.
 Operations already queued, running or complete are left alone: their
 schedule and their material requirement reflect work that is committed.
 """
-import math
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import HTTPException
@@ -23,6 +23,7 @@ from app.logging_config import get_logger
 from app.models import ProductionOrder, ProductionOrderOperation
 from app.models.inventory import InventoryTransaction
 from app.models.manufacturing import RoutingOperationMaterial
+from app.services.counted_units import exact_share, is_counted, whole_pieces
 
 logger = get_logger(__name__)
 
@@ -30,16 +31,10 @@ logger = get_logger(__name__)
 # refresh_production_order_routing, which may replace exactly these.
 UNSTARTED_OPERATION_STATUSES = ("pending", "cancelled")
 
-# Units that are counted, not measured: a requirement is rounded up to a whole one.
-COUNTED_UNITS = ("EA", "EACH", "PCS", "UNIT", "BOX", "BOXES")
-
-
 def round_up_counted_units(quantity: Decimal, unit: Optional[str]) -> Decimal:
     """A requirement in a counted unit is a whole number of pieces: round up.
     Measured units (grams, millilitres) are returned as they are."""
-    if (unit or "").upper() in COUNTED_UNITS:
-        return Decimal(math.ceil(quantity))
-    return quantity
+    return whole_pieces(quantity, unit)
 
 
 def require_storable_order_quantity(
@@ -80,6 +75,11 @@ def required_quantity_for_routing_material(
     operations are first copied and again when the order's quantity changes.
     ``order_quantity`` is the order's exact quantity: it may be fractional.
     """
+    if is_counted(rom.unit) and rom.quantity_per == "unit":
+        # Six to a box, typed 0.1667, is one box for six units and not two.
+        scrap = 1 + Fraction(Decimal(str(rom.scrap_factor or 0))) / 100
+        units = Fraction(Decimal(str(order_quantity)))
+        return whole_pieces(exact_share(rom.quantity or 0) * units * scrap, rom.unit)
     qty_required = rom.calculate_required_quantity(order_quantity)
     return round_up_counted_units(qty_required, rom.unit)
 

@@ -1228,6 +1228,7 @@ def consume_operation_material(
     material: "ProductionOrderOperationMaterial",  # noqa: F821
     production_order: ProductionOrder,
     created_by: Optional[str] = None,
+    quantity: Optional[Decimal] = None,
 ) -> Optional[InventoryTransaction]:
     """
     Consume a single operation material and create proper inventory transaction.
@@ -1245,6 +1246,8 @@ def consume_operation_material(
         material: The ProductionOrderOperationMaterial to consume
         production_order: The production order (for reference info)
         created_by: User completing the operation
+        quantity: How much to consume, in the material's unit. Defaults to the
+            planned quantity_required.
 
     Returns:
         The created InventoryTransaction, or None if material was already consumed
@@ -1270,7 +1273,7 @@ def consume_operation_material(
     location = get_or_create_default_location(db)
 
     # Calculate quantity to consume
-    qty_to_consume = Decimal(str(material.quantity_required or 0))
+    qty_to_consume = Decimal(str(material.quantity_required or 0)) if quantity is None else quantity
     if qty_to_consume <= 0:
         logger.warning(f"Material {material.id} has zero quantity, skipping")
         return None
@@ -1721,8 +1724,15 @@ def consume_production_materials(
     # reservations (e.g. packaging) are left intact for
     # consume_shipping_materials to release at ship time.
     if release_reservations:
+        releasing = stage_component_ids
+        if production_order.sales_order_id is None:
+            # Built for stock: no shipment will ever release this order's
+            # packaging. The sale that ships the units uses its own.
+            releasing = releasing | _get_stage_component_ids(
+                db, production_order, "shipping", type_map
+            )
         release_production_reservations(
-            db, production_order, created_by, component_ids=stage_component_ids
+            db, production_order, created_by, component_ids=releasing
         )
     transactions = []
     location = get_or_create_default_location(db)
@@ -2089,241 +2099,13 @@ def consume_shipping_materials(
     """
     Consume shipping-stage packaging materials when a sales order ships.
 
-    FIX-2 (routing-first shipping consumption): supports BOTH sources at
-    once, since either can exist depending on how the product was built:
-      - Routing-first: ProductionOrderOperationMaterial rows on the
-        shipped product's production order(s) whose parent operation
-        resolves to stage "shipping" (PACK/SHIP/LABEL-coded ops) — the
-        normal case for routing-driven / Intake-Studio products that put
-        the box on a PACK/SHIP op and have no BOM at all.
-      - BOM: BOMLine rows with consume_stage='shipping' on the product's
-        active BOM — the existing/legacy path where packaging is a BOM
-        shipping line.
-    Both are consumed when both exist; there is no "replaces" relationship
-    between BOM and routing at the PER-PRODUCT level the way there is for
-    the (single) production-stage BOM-vs-routing choice, because shipping
-    packaging is commonly modeled either way per product.
-
-    IDEMPOTENCY: routing op-material rows already status=='consumed' are
-    skipped (via the shared _get_stage_op_materials helper) — a component
-    consumed once (per-op or by a prior ship call) is never double-posted.
-
-    Reservations: releases only SHIPPING-stage reservations for each
-    production order tied to this sales order (component_ids resolved via
-    _get_stage_component_ids), leaving production-stage reservations alone
-    (those are released by consume_production_materials at completion).
-
-    FIX-3 guardrail: if a production order tied to this sales order HAD a
-    shipping-stage reservation but nothing was consumed for it from either
-    source, this is logged at ERROR and raised as MaterialConsumptionError.
-
-    Args:
-        db: Database session
-        sales_order: The sales order being shipped
-        created_by: User processing the shipment
-
-    Returns:
-        List of created inventory transactions
+    Packaging is worked out once per order, whatever its units came from. The
+    rules are in app/services/shipping_materials_service.py.
     """
-    transactions = []
-    location = get_or_create_default_location(db)
+    # Lazy import per the service-layer pattern (keeps the import graph acyclic).
+    from app.services.shipping_materials_service import consume_for_shipment
 
-    # Loaded ONCE for the whole call and threaded through every stage helper
-    # below (potentially multiple products x multiple production orders)
-    # instead of each PO's helper calls re-querying operation_types.
-    type_map = load_operation_type_stage_map(db)
-
-    # Get products to ship - either from lines or legacy single-product format
-    products_to_ship = []
-
-    if sales_order.lines:
-        for line in sales_order.lines:
-            if line.product_id:
-                products_to_ship.append((line.product_id, line.quantity))
-    elif sales_order.product_id:
-        products_to_ship.append((sales_order.product_id, sales_order.quantity or 1))
-
-    for product_id, qty in products_to_ship:
-        product_had_reservation = False
-        product_consumed_anything = False
-        product_stage_already_consumed = False
-
-        # --- Routing-first: shipping-stage op-materials on this sales
-        # order's production order(s) for this product ---
-        production_orders = (
-            db.query(ProductionOrder)
-            .filter(
-                ProductionOrder.sales_order_id == sales_order.id,
-                ProductionOrder.product_id == product_id,
-            )
-            .all()
-        )
-
-        for po in production_orders:
-            stage_component_ids = _get_stage_component_ids(db, po, "shipping", type_map)
-
-            net_reserved = _get_net_reserved_by_component(db, po.id)
-            po_had_reservation = any(
-                net_qty > Decimal("0")
-                for component_id, net_qty in net_reserved.items()
-                if component_id in stage_component_ids
-            )
-            product_had_reservation = product_had_reservation or po_had_reservation
-
-            # Track whether this PO already has shipping-stage op-materials
-            # consumed (per-op or a prior ship call) — used to suppress the
-            # FIX-3 guardrail false positive below (see production-stage note:
-            # consume_operation_material posts + marks 'consumed' but does NOT
-            # release the reservation, so a fully-consumed shipping stage on a
-            # finalizing call still shows had_reservation=True).
-            if _stage_has_consumed_op_materials(db, po.id, "shipping", type_map):
-                product_stage_already_consumed = True
-
-            # Release SHIPPING-stage reservations for this PO only —
-            # production-stage reservations were already released (or will
-            # be) by consume_production_materials.
-            release_production_reservations(
-                db, po, created_by, component_ids=stage_component_ids
-            )
-
-            stage_rows, _has_any_op_rows = _get_stage_op_materials(
-                db, po.id, "shipping", type_map
-            )
-            for row in stage_rows:
-                component = db.query(Product).filter(Product.id == row.component_id).first()
-                if not component:
-                    logger.error(
-                        f"Component {row.component_id} not found for shipping "
-                        f"op-material row {row.id} (PO {po.code}) — skipping"
-                    )
-                    continue
-
-                txn = consume_operation_material(
-                    db=db,
-                    material=row,
-                    production_order=po,
-                    created_by=created_by,
-                )
-                if txn:
-                    transactions.append(txn)
-                    product_consumed_anything = True
-
-        # --- BOM: shipping-stage BOM lines on the product's active BOM ---
-        bom = db.query(BOM).filter(
-            BOM.product_id == product_id,
-            BOM.active.is_(True)
-        ).first()
-
-        if bom:
-            # Get BOM lines for shipping consumption
-            bom_lines = db.query(BOMLine).filter(
-                BOMLine.bom_id == bom.id,
-                BOMLine.consume_stage == "shipping",
-            ).all()
-
-            for line in bom_lines:
-                if line.is_cost_only:
-                    continue
-
-                component = db.query(Product).filter(Product.id == line.component_id).first()
-                if not component:
-                    continue
-
-                # HARD-11-style idempotency: skip if a non-voided shipping
-                # consumption already posted for this component on this
-                # sales order (e.g. a prior call, or this same product
-                # appearing on multiple lines).
-                existing = (
-                    db.query(InventoryTransaction)
-                    .filter(
-                        InventoryTransaction.reference_type == "sales_order",
-                        InventoryTransaction.reference_id == sales_order.id,
-                        InventoryTransaction.transaction_type == "consumption",
-                        InventoryTransaction.product_id == line.component_id,
-                        InventoryTransaction.voided_by.is_(None),
-                    )
-                    .first()
-                )
-                if existing:
-                    logger.info(
-                        "Skipping BOM shipping-line consumption for component %s "
-                        "(SO %s) — a non-voided consumption transaction already "
-                        "exists",
-                        component.sku,
-                        sales_order.order_number,
-                    )
-                    continue
-
-                # Calculate quantity to consume
-                bom_qty = Decimal(str(line.quantity)) * Decimal(str(qty))
-
-                # UOM Conversion: Convert BOM line unit to component's inventory unit
-                line_unit = (line.unit or component.unit or "EA").upper()
-                component_unit = (component.unit or "EA").upper()
-
-                total_qty, notes = convert_and_generate_notes(
-                    db=db,
-                    bom_qty=bom_qty,
-                    line_unit=line_unit,
-                    component_unit=component_unit,
-                    component_name=component.name,
-                    component_sku=component.sku,
-                    reference_prefix="Shipping materials for SO#",
-                    reference_code=sales_order.order_number,
-                )
-
-                txn = create_inventory_transaction(
-                    db=db,
-                    product_id=line.component_id,
-                    location_id=location.id,
-                    transaction_type="consumption",
-                    quantity=total_qty,
-                    reference_type="sales_order",
-                    reference_id=sales_order.id,
-                    notes=notes,
-                    cost_per_unit=get_effective_cost_per_inventory_unit(component),
-                    created_by=created_by,
-                )
-                transactions.append(txn)
-                product_consumed_anything = True
-
-                logger.info(
-                    f"Consumed {total_qty} {component_unit} of {component.sku} "
-                    f"for shipping order {sales_order.id}"
-                )
-
-        # FIX-3 guardrail: a shipping-stage reservation existed for this
-        # product's production order(s) but neither routing op-materials nor
-        # a BOM shipping line produced any consumption.
-        #
-        # Suppress the false positive where the shipping stage was ALREADY
-        # consumed per-operation / by a prior ship call (rows are all
-        # status='consumed'): consume_operation_material leaves the
-        # reservation open, so product_had_reservation is still True on this
-        # finalizing call even though the box was correctly consumed. Only
-        # raise when nothing was consumed AND nothing was previously consumed.
-        if (
-            product_had_reservation
-            and not product_consumed_anything
-            and not product_stage_already_consumed
-        ):
-            logger.error(
-                "Shipping-stage reservation existed for product %s on SO %s "
-                "but no consumable shipping-stage source was found and none "
-                "were previously consumed either (no matching routing "
-                "op-materials, no BOM shipping line) — nothing was consumed.",
-                product_id,
-                sales_order.order_number,
-            )
-            raise MaterialConsumptionError(
-                f"No shipping-stage material was consumed for product "
-                f"{product_id} on SO {sales_order.order_number} despite an "
-                f"existing reservation.",
-                product_id=product_id,
-                stage="shipping",
-            )
-
-    return transactions
+    return consume_for_shipment(db, sales_order, created_by)
 
 
 def issue_shipped_goods(
