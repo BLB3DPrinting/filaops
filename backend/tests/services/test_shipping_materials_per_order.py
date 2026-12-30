@@ -318,6 +318,18 @@ def test_a_unit_that_cannot_be_converted_is_skipped_and_the_order_ships(shop):
     assert shop.boxes() == (1, 0)
 
 
+@pytest.mark.parametrize("beside_a_good_one", [True, False])
+def test_a_made_to_order_unit_that_cannot_be_converted_is_marked_and_the_order_ships(db, shop, beside_a_good_one):
+    bad, good = shop.product(unit="G"), shop.product()
+    so = shop.sale(*[(bad, 6), (good, 6)][:1 + beside_a_good_one])
+    po = shop.make(bad, 6, so)
+    if beside_a_good_one:
+        shop.make(good, 6, so)
+    shop.ship(so)
+    assert shop.boxes()[0] == (1 if beside_a_good_one else 0)
+    assert [m.status for op in po.operations for m in op.materials] == ["error"]
+
+
 def test_a_second_call_leaves_other_orders_reservations_alone(db, shop):
     item = shop.product()
     so, other = shop.sale((item, 12)), shop.sale((item, 30))

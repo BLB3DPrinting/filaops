@@ -231,6 +231,20 @@ def consume_for_shipment(
             components[component.id] = component
             need[component.id] += amount
 
+    # What each waiting row could give, in stock units. A row whose unit can't be
+    # converted is marked and left out; the rest of the order still ships.
+    available: Dict[int, Fraction] = {}
+    for row in pending:
+        component = components.get(row.component_id) or db.get(Product, row.component_id)
+        if component is None:
+            continue
+        planned = Use(row.component_id, row.unit, Fraction(Decimal(str(row.quantity_required or 0))))
+        try:
+            available[row.id] = _in_stock_unit(db, planned, component, sales_order.order_number)
+        except UOMConversionError as error:
+            logger.error("Packaging row %s on SO %s skipped: %s", row.id, sales_order.order_number, error)
+            row.status, row.updated_at = "error", datetime.now(timezone.utc)
+
     used = _already_used(db, sales_order, all_rows)
     transactions = []
     for component_id, quantity in need.items():
@@ -238,11 +252,9 @@ def consume_for_shipment(
         left = max(_as_recorded(whole_pieces(quantity, component.unit)) - used[component_id], Fraction(0))
         # The production orders' own rows first, so each keeps its transaction.
         for row in pending:
-            if row.component_id != component_id:
+            if row.component_id != component_id or row.id not in available:
                 continue
-            required = Use(component_id, row.unit, Fraction(Decimal(str(row.quantity_required or 0))))
-            available = _in_stock_unit(db, required, component, sales_order.order_number)
-            take = min(left, _as_recorded(available))
+            take = min(left, _as_recorded(available[row.id]))
             if take <= 0:
                 # Another product's box covers it: settled, with nothing taken.
                 row.status, row.quantity_consumed = "consumed", Decimal("0")
@@ -251,7 +263,7 @@ def consume_for_shipment(
             txn = inventory.consume_operation_material(
                 db=db, material=row, production_order=row.operation.production_order, created_by=created_by,
                 # In the row's unit and not rounded: 0.0000005 kg is already 0.0005 g, enough to be recorded.
-                quantity=_decimal(required.quantity * take / available),
+                quantity=_decimal(Fraction(Decimal(str(row.quantity_required))) * take / available[row.id]),
             )
             if txn:
                 transactions.append(txn)
