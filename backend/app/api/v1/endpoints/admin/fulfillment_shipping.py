@@ -37,6 +37,7 @@ from app.services.transaction_service import (
     TransactionService,
     ShipmentItem,
     PackagingUsed,
+    record_shipped_quantity,
 )
 from app.services import inventory_ledger
 from app.services.inventory_service import (
@@ -47,6 +48,7 @@ from app.services.inventory_service import (
 from app.services.sales_order_fulfillment_service import (
     SHIPPED_ORDER_STATUSES,
     _create_shipment_gl_entry,
+    record_shipped_lines,
 )
 from app.api.v1.deps import get_current_staff_user
 
@@ -614,6 +616,7 @@ async def buy_consolidated_shipping_label(
     # =========================================================================
     for order in orders:
         issue_pairs = issue_shipped_goods(db, order, created_by=current_admin.email)
+        record_shipped_lines(issue_pairs)
         issue_txns = [txn for _, txn in issue_pairs]
         gl_txns = (
             [*packaging_txns, *issue_txns]
@@ -1332,6 +1335,7 @@ async def mark_order_shipped(
                 # has its own one-JE-per-SO guard, so even a request that
                 # slips past the status gate cannot double-post GL.
                 _create_shipment_gl_entry(db, order, current_admin.id, [ship_txn])
+                record_shipped_quantity(order, quote.product_id, qty_shipped)
 
                 # Read back the updated on_hand for the response payload.
                 db.flush()
