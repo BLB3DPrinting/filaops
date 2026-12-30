@@ -191,6 +191,26 @@ def test_measured_materials_are_not_rounded(db, shop, make_product):
     assert txn.quantity == Decimal("-0.8335")
 
 
+@pytest.mark.parametrize("made", [False, True])
+@pytest.mark.parametrize("unit, each", [("G", "0.166633"), ("KG", "0.000167")])
+def test_a_second_call_takes_no_sliver_of_a_measured_material(db, shop, make_product, unit, each, made):
+    """0.166633 g is recorded as 0.1666. The 0.000033 left over is not a second use."""
+    tape = make_product(item_type="supply", unit="G", average_cost=Decimal("0.01"))
+    shop.stock(tape, 100)
+    item = shop.product(each, component_id=tape.id, unit=unit)
+    so = shop.sale((item, 7))
+    if made:
+        shop.make(item, 7, so)
+    seen = []
+    for _ in range(3):
+        inventory_service.consume_shipping_materials(db, so)
+        db.flush()
+        db.expire_all()
+        seen.append([t.quantity for t in db.query(InventoryTransaction).filter(
+            InventoryTransaction.product_id == tape.id, InventoryTransaction.transaction_type == "consumption")])
+    assert len(seen[0]) == 1 and seen[0][0] and seen[0] == seen[1] == seen[2]
+
+
 def test_the_books_get_the_boxes(db, shop):
     so = shop.sale((shop.product(), 12))
     shop.ship(so)

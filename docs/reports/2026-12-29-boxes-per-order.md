@@ -21,18 +21,19 @@ used the boxes then, rounded up per production order.
 
 ## Evidence
 
-`tests/services/test_shipping_materials_per_order.py`, 50 tests through `create_production_order`, `complete_operation` and `ship_order`.
+`tests/services/test_shipping_materials_per_order.py`, 54 tests through `create_production_order`, `complete_operation` and `ship_order`.
 On `main`, 32 of the first 39 fail. No existing test was changed.
 
 ## After review
 
-Codex (3) and CodeRabbit (7) reported eight different problems. All are fixed, each with a test except the changelog wording:
+Codex (3) and CodeRabbit (9) reported ten different problems. All are fixed except one rare case, listed under Limits:
 
 - An order keeps the packaging it was created with. An edit to the routing applies to later orders. Splitting an order or changing its quantity still replans it from the current routing, as before.
 - Production orders on different routing versions each count for their own units. Cancelled and scrapped ones count for nothing.
 - Measured materials are used exactly as typed. Only counted ones are read as 1/n.
 - A unit that can't be converted no longer stops the shipment. Steps that are turned off are ignored.
 - `release_production_reservations` releases only what is still held, so a repeat call leaves other orders' reservations alone.
+- What is needed is compared with what was recorded at the same four decimal places, so a repeat call posts no sliver of a measured material.
 
 ## Limits
 
@@ -42,6 +43,8 @@ Codex (3) and CodeRabbit (7) reported eight different problems. All are fixed, e
 - The person packing can't correct the box count on the Shipping screen. #1154 suggested it. It is a feature and isn't in this fix.
 - Buy label, consolidated label, ship from stock and mark as shipped are separate endpoints with their own packaging rules. The web app doesn't call
   them, and they are not changed.
+- If a routing is edited after made-to-order products that share a part-filled box were planned, each order uses its own saved whole number of boxes. That
+  can be one box too many per production order. Keeping the fraction would need a new column.
 - A share that isn't close to 1/n, such as 0.17, is used as typed.
 
 ## Pending for the board
@@ -54,6 +57,6 @@ The board's address isn't available in this session.
 
 ## Local run
 
-`python -m pytest -q`, Python 3.12, Postgres 16: 8232 passed, 7 skipped. `main` on the same machine: 8182 passed, 7 skipped.
+`python -m pytest -q`, Python 3.12, Postgres 16: 8254 passed, 7 skipped, merged with `main` @ `61e02fa3`. `main` @ `9e1b1d4` on the same machine: 8182 passed, 7 skipped.
 
 Status checks on the final commit are in a comment on the pull request.

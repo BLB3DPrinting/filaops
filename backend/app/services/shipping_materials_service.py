@@ -12,7 +12,7 @@ already used is taken off, so nothing is charged twice.
 """
 from collections import defaultdict
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from typing import Dict, Iterable, List, NamedTuple, Optional
 
@@ -37,6 +37,7 @@ logger = get_logger(__name__)
 
 STAGE = "shipping"
 _STORED = Decimal("0.000001")
+_RECORDED = Decimal("0.0001")  # InventoryTransaction.quantity is Numeric(18, 4)
 
 
 class Use(NamedTuple):
@@ -234,14 +235,14 @@ def consume_for_shipment(
     transactions = []
     for component_id, quantity in need.items():
         component = components[component_id]
-        left = max(Fraction(whole_pieces(quantity, component.unit)) - used[component_id], Fraction(0))
+        left = max(_as_recorded(whole_pieces(quantity, component.unit)) - used[component_id], Fraction(0))
         # The production orders' own rows first, so each keeps its transaction.
         for row in pending:
             if row.component_id != component_id:
                 continue
             required = Use(component_id, row.unit, Fraction(Decimal(str(row.quantity_required or 0))))
             available = _in_stock_unit(db, required, component, sales_order.order_number)
-            take = min(left, available)
+            take = min(left, _as_recorded(available))
             if take <= 0:
                 # Another product's box covers it: settled, with nothing taken.
                 row.status, row.quantity_consumed = "consumed", Decimal("0")
@@ -249,6 +250,7 @@ def consume_for_shipment(
                 continue
             txn = inventory.consume_operation_material(
                 db=db, material=row, production_order=row.operation.production_order, created_by=created_by,
+                # In the row's unit and not rounded: 0.0000005 kg is already 0.0005 g, enough to be recorded.
                 quantity=_decimal(required.quantity * take / available),
             )
             if txn:
@@ -256,7 +258,7 @@ def consume_for_shipment(
                 left -= take
         if left <= 0:
             continue
-        amount = _decimal(left)
+        amount = _decimal(left).quantize(_RECORDED)
         transactions.append(inventory.create_inventory_transaction(
             db=db, product_id=component_id, location_id=location.id, transaction_type="consumption",
             quantity=amount, reference_type="sales_order", reference_id=sales_order.id,
@@ -268,4 +270,13 @@ def consume_for_shipment(
 
 
 def _decimal(value: Fraction) -> Decimal:
-    return (Decimal(value.numerator) / Decimal(value.denominator)).quantize(_STORED)
+    return Decimal(value.numerator) / Decimal(value.denominator)
+
+
+def _as_recorded(quantity) -> Fraction:
+    """A quantity as an inventory transaction records it.
+
+    What is needed is compared with what was recorded. At different precision
+    a sliver is always left, and every later call would post it.
+    """
+    return Fraction(_decimal(Fraction(quantity)).quantize(_RECORDED, rounding=ROUND_HALF_UP))
