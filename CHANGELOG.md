@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Buy List shows money in the company currency.** Its estimated buy values were formatted as US dollars whatever the company's currency. They now use the company currency and locale from Settings, like the rest of purchasing.
 - **Migrations run when the database password contains `%`.** Alembic's config parser treats `%` as interpolation, so a `DATABASE_URL` with a percent-encoded password (`p%40ss` for `p@ss`) stopped `alembic upgrade` with an interpolation error. `migrations/env.py` now escapes `%` before handing the URL to Alembic; the engine still connects with the original URL.
 - **A clear error when the license config directory cannot be created.** When the process may not create `LICENSE_CONFIG_DIR` (often a volume or bind mount owned by another user), the error now names the setting and the path, instead of a bare `PermissionError`. It is still a `PermissionError`, so existing handlers behave as before.
+- **A stock change worth less than a cent no longer fails.** Counting, receiving or shipping an item with no cost, or a fraction of a cent of one, wrote a journal line of zero. The database refuses that line, so the whole operation was undone, including the other rows of a batch count. The stock movement is now recorded without a journal entry, because there is nothing to post.
 
 ### Security
 

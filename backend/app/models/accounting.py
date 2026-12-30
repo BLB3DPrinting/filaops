@@ -5,7 +5,8 @@ Double-entry bookkeeping system with Schedule C mapping for sole proprietors.
 These models support journal entries, chart of accounts, and fiscal period tracking.
 """
 from sqlalchemy import (
-    Column, Integer, String, Numeric, DateTime, Date, ForeignKey, Text, Boolean
+    Column, Integer, String, Numeric, DateTime, Date, ForeignKey, Text, Boolean,
+    CheckConstraint,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -57,6 +58,10 @@ class GLAccount(Base):
 class GLFiscalPeriod(Base):
     """Fiscal period tracking for month/year closing"""
     __tablename__ = "gl_fiscal_periods"
+    __table_args__ = (
+        # Mirrors migration 044.
+        CheckConstraint("period >= 1 AND period <= 12", name="chk_gl_fiscal_periods_period_range"),
+    )
 
     # Primary Key
     id = Column(Integer, primary_key=True, index=True)
@@ -169,6 +174,13 @@ class GLJournalEntry(Base):
 class GLJournalEntryLine(Base):
     """Individual debit/credit line within a journal entry"""
     __tablename__ = "gl_journal_entry_lines"
+    __table_args__ = (
+        # Mirrors migration 044.
+        CheckConstraint(
+            "(debit_amount = 0 AND credit_amount > 0) OR (debit_amount > 0 AND credit_amount = 0)",
+            name="chk_gl_journal_entry_lines_debit_or_credit",
+        ),
+    )
 
     # Primary Key
     id = Column(Integer, primary_key=True, index=True)

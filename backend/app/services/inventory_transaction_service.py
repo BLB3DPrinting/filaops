@@ -620,7 +620,7 @@ def batch_update_inventory(
                 "counted_quantity": counted_quantity,
                 "variance": variance,
                 "transaction_id": inv_txn.id,
-                "journal_entry_id": journal_entry.id,
+                "journal_entry_id": journal_entry.id if journal_entry else None,
                 "success": True,
                 "error": None,
             })

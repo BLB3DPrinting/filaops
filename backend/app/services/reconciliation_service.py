@@ -410,7 +410,7 @@ def post_reconciliation_baseline(
                     lines=je_lines,
                     source_type="adjustment",
                 )
-                txn.journal_entry_id = je.id
+                txn.journal_entry_id = je.id if je else None
 
         logger.info(
             "Reconciliation baseline posted for product %s @ location %s: "
