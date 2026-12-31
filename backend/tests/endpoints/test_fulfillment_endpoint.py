@@ -1089,7 +1089,7 @@ class TestBulkUpdate:
     def test_bulk_update_sets_timestamps(
         self, client, db, make_product, make_production_order
     ):
-        """Bulk update to in_progress sets start_date timestamp."""
+        """Bulk update to in_progress sets actual_start timestamp."""
         product = make_product(item_type="finished_good")
         po = make_production_order(product_id=product.id, status="scheduled")
 
@@ -2098,10 +2098,10 @@ class TestCompletePrintExtended:
         assert data["scrap_recorded"] is not None
         assert data["scrap_recorded"]["quantity_scrapped"] == 5
 
-    def test_complete_print_sets_finish_date(
+    def test_complete_print_sets_actual_end(
         self, client, db, make_product, make_production_order
     ):
-        """Completing a print sets the finish_date on the production order."""
+        """Completing a print sets the actual_end on the production order."""
         product = make_product(item_type="finished_good")
         po = make_production_order(product_id=product.id, status="in_progress")
 
@@ -2112,7 +2112,7 @@ class TestCompletePrintExtended:
         assert resp.status_code == 200
 
         db.refresh(po)
-        assert po.finish_date is not None
+        assert po.actual_end is not None
 
     def test_complete_print_response_includes_message(
         self, client, db, make_product, make_production_order
@@ -2538,10 +2538,10 @@ class TestMarkShippedExtended:
 class TestBulkUpdateExtended:
     """Extended tests for bulk status update."""
 
-    def test_bulk_update_to_completed_sets_finish_date(
+    def test_bulk_update_to_completed_sets_actual_end(
         self, client, db, make_product, make_production_order
     ):
-        """Bulk update to completed sets finish_date timestamp."""
+        """Bulk update to completed sets actual_end timestamp."""
         product = make_product(item_type="finished_good")
         po = make_production_order(product_id=product.id, status="printed")
 
@@ -2555,7 +2555,7 @@ class TestBulkUpdateExtended:
         assert resp.status_code == 200
 
         db.refresh(po)
-        assert po.finish_date is not None
+        assert po.actual_end is not None
 
     def test_bulk_update_empty_list(self, client):
         """Bulk update with empty IDs list succeeds with 0 updated."""

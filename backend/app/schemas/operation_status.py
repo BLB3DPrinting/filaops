@@ -155,6 +155,8 @@ class OperationListItem(BaseModel):
 
     planned_setup_minutes: Decimal = Decimal("0")
     planned_run_minutes: Decimal
+    scheduled_start: Optional[datetime] = None
+    scheduled_end: Optional[datetime] = None
     actual_start: Optional[datetime] = None
     actual_end: Optional[datetime] = None
 

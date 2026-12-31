@@ -17,6 +17,7 @@ from typing import Dict, List, Set
 class ProductionOrderStatus(str, Enum):
     """Valid status values for Production Orders"""
     DRAFT = "draft"
+    SCHEDULED = "scheduled"  # Has a planned start/end; also the birth status of converted quotes
     RELEASED = "released"
     IN_PROGRESS = "in_progress"
     ON_HOLD = "on_hold"
@@ -30,7 +31,14 @@ class ProductionOrderStatus(str, Enum):
 # Allowed transitions: current_status -> set of allowed next statuses
 PRODUCTION_ORDER_TRANSITIONS: Dict[str, Set[str]] = {
     ProductionOrderStatus.DRAFT: {
+        ProductionOrderStatus.SCHEDULED,
         ProductionOrderStatus.RELEASED,
+        ProductionOrderStatus.CANCELLED,
+    },
+    # Same moves as the release, start and cancel services accept
+    ProductionOrderStatus.SCHEDULED: {
+        ProductionOrderStatus.RELEASED,
+        ProductionOrderStatus.IN_PROGRESS,
         ProductionOrderStatus.CANCELLED,
     },
     ProductionOrderStatus.RELEASED: {

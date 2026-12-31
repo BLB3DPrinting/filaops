@@ -43,13 +43,24 @@ def get_operation_with_validation(
     """
     Get operation and validate it belongs to the specified PO.
 
+    Locks the order row and reloads it, like the print and QC endpoints, so a
+    receipt posted by one of them is seen before this change posts another.
+    The sale is locked first, the order whole-order completion uses.
+
     Returns:
         Tuple of (ProductionOrder, ProductionOrderOperation)
 
     Raises:
         OperationError: If PO or operation not found, or operation doesn't belong to PO
     """
-    po = db.get(ProductionOrder, po_id)
+    sales_order_id = db.query(ProductionOrder.sales_order_id).filter(
+        ProductionOrder.id == po_id
+    ).scalar()
+    lock_sale_before_receipt(db, sales_order_id)
+    po = db.get(
+        ProductionOrder, po_id,
+        populate_existing=True, with_for_update={"of": ProductionOrder},
+    )
     if not po:
         raise OperationError(f"Production order {po_id} not found", 404)
 
@@ -180,6 +191,9 @@ def update_po_status(
     - Adds finished goods to inventory via process_production_completion
     - Syncs parent sales order status via sync_on_production_complete
 
+    A 'printed' order stays 'printed' whatever its operations do: only QC moves
+    it on, and passing QC posts the receipt.
+
     user_id attributes the completion journal entry (#892): the
     complete-operation path passes the acting user's id; callers without
     user context (start/skip) leave it None.
@@ -187,14 +201,20 @@ def update_po_status(
     new_status = derive_po_status(po)
     old_status = po.status
 
+    if old_status == 'printed':
+        return
+
     if old_status != new_status:
         po.status = new_status
         po.updated_at = datetime.now(timezone.utc)
 
         if new_status == 'in_progress' and not po.actual_start:
             po.actual_start = datetime.now(timezone.utc)
-        elif new_status == 'complete' and not po.actual_end:
-            po.actual_end = datetime.now(timezone.utc)
+        elif new_status == 'complete' and not po.completed_at:
+            # completed_at marks the finished-goods receipt. actual_end does not:
+            # fulfillment records it when printing ends, before the receipt.
+            if not po.actual_end:
+                po.actual_end = datetime.now(timezone.utc)
             po.completed_at = datetime.now(timezone.utc)
 
             # Route the finished order into the QC inspection queue

@@ -13,7 +13,7 @@ from app.services import operation_status
 
 def test_receipt_error_prevents_sales_sync(monkeypatch):
     po = SimpleNamespace(
-        status="in_progress", actual_end=None, qc_status=None, code="TEST",
+        status="in_progress", actual_end=None, completed_at=None, qc_status=None, code="TEST",
         quantity_ordered=24, quantity_completed=24, sales_order_id=None,
         operations=[SimpleNamespace(status="complete")],
     )
@@ -38,6 +38,7 @@ def test_qc_uses_saved_quantity_and_holds_short_shipments(monkeypatch, good, scr
     sales = SimpleNamespace(id=2, status="in_production")
     product = SimpleNamespace(standard_cost=Decimal("1.00"), sku="TEST")
     rows = {queue.ProductionOrder: po, queue.ProductionOrder.id: None,
+            queue.ProductionOrder.sales_order_id: None, queue.SalesOrder.id: None,
             queue.SalesOrder: sales, queue.Product: product,
             queue.Inventory: SimpleNamespace(on_hand_quantity=good)}
     db = Mock()
