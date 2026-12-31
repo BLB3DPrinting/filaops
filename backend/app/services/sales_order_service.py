@@ -149,7 +149,7 @@ def list_sales_orders(
     source: Optional[str] = None,
     shipped_after: Optional[date] = None,
     skip: int = 0,
-    limit: int = 50,
+    limit: Optional[int] = 50,
     sort_by: str = "order_date",
     sort_order: str = "desc",
 ) -> list[SalesOrder]:
@@ -162,14 +162,14 @@ def list_sales_orders(
         status_filter: Single status filter (deprecated)
         statuses: Multiple status filter
         skip: Pagination offset
-        limit: Max results (capped at 100)
+        limit: Max results (capped at 100), or None for all of them
         sort_by: Sort field (created_at or customer_name)
         sort_order: Sort direction (asc or desc)
 
     Returns:
         List of SalesOrder objects
     """
-    if limit > 100:
+    if limit is not None and limit > 100:
         limit = 100
 
     query = db.query(SalesOrder).options(
