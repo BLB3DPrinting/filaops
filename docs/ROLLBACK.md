@@ -8,7 +8,7 @@
 | Rollback to specific revision | `alembic downgrade <revision>` |
 | Docker rollback | `docker-compose down && git checkout <tag> && docker-compose up --build` |
 
-After an upgrade that changed the database, which 4.4.0 does, none of these is
+After an upgrade that changed the database, which 4.4.0 and 4.5.0 do, none of these is
 enough alone: follow [section 3](#3-emergency-database-restore).
 `alembic downgrade` does not undo migration 105, and an older version does not
 start on the upgraded database.
