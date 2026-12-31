@@ -188,7 +188,7 @@ Move materials to the default location before completing the order. Check **Pend
 When an order is paid before it has an invoice, the payment is recorded, but shipping the order does not create the invoice. The sale is missing from revenue, and receivables are too low, until the invoice exists.
 
 **Workaround:**
-Create the invoice from the order's page before or after shipping. The payment is applied to it. (An invoice that is still a draft and not fully paid is not in revenue either, until it is sent or paid.) To list shipped orders that have none, run this read-only query on the database:
+Create the invoice from the order's page before or after shipping. The payment is applied to it. (An invoice that is still a draft is not in revenue either, until it is sent or a payment is recorded on it.) To list shipped orders that have none, run this read-only query on the database:
 
 ```sql
 SELECT order_number, shipped_at, grand_total FROM sales_orders o
