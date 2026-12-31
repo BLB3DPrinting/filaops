@@ -1,6 +1,6 @@
 # Upgrading FilaOps
 
-The current release is **4.4.0**. Upgrade straight to it from any earlier
+The current release is **4.5.0**. Upgrade straight to it from any earlier
 version. There is no need to stop at a release in between: the database
 migrations run in order in one go.
 
@@ -10,10 +10,11 @@ run `cat backend/VERSION` in the `filaops` folder, or open
 
 | You are on | Before you upgrade | Then |
 | --- | --- | --- |
-| **4.3.2** | Read [What changes in 4.4.0](#what-changes-in-440). | [Upgrade](#upgrade), then [refresh costs](#6-refresh-costs) (step 6) |
-| **4.3.0 or 4.3.1** | Docker: [copy your product images](#2-docker-copy-product-images-onto-the-volume) (step 2). Read [What changes in 4.4.0](#what-changes-in-440) and [in 4.3.2](#what-changes-in-432). | [Upgrade](#upgrade), then [refresh costs](#6-refresh-costs) (step 6) |
-| **4.2.x** | Docker: [copy your product images](#2-docker-copy-product-images-onto-the-volume) (step 2). Read [What changes in 4.4.0](#what-changes-in-440), [in 4.3.2](#what-changes-in-432), [in 4.3.1](#what-changes-in-431) and [in 4.3.0](#what-changes-in-430). | [Upgrade](#upgrade), then [refresh costs](#6-refresh-costs) (step 6) |
-| **4.1.x or older** | Make the changes in [Actions you must take](UPGRADE-4.2.0.md#actions-you-must-take) on the 4.2.0 page. 4.2.0 was a security release, and some installs won't start or work as before without them. Also read [What changes in 4.4.0](#what-changes-in-440) and the sections below it. | [Upgrade](#upgrade) on this page, not the steps on the 4.2.0 page, then [refresh costs](#6-refresh-costs) (step 6). Afterwards, read [After you upgrade](UPGRADE-4.2.0.md#after-you-upgrade) and [Things that work differently](UPGRADE-4.2.0.md#things-that-work-differently) there. |
+| **4.4.0** | Read [What changes in 4.5.0](#what-changes-in-450). | [Upgrade](#upgrade). Skip steps 2 and 6 |
+| **4.3.2** | Read [What changes in 4.5.0](#what-changes-in-450) and [in 4.4.0](#what-changes-in-440). | [Upgrade](#upgrade), then [refresh costs](#6-refresh-costs) (step 6) |
+| **4.3.0 or 4.3.1** | Docker: [copy your product images](#2-docker-copy-product-images-onto-the-volume) (step 2). Read [What changes in 4.5.0](#what-changes-in-450), [in 4.4.0](#what-changes-in-440) and [in 4.3.2](#what-changes-in-432). | [Upgrade](#upgrade), then [refresh costs](#6-refresh-costs) (step 6) |
+| **4.2.x** | Docker: [copy your product images](#2-docker-copy-product-images-onto-the-volume) (step 2). Read [What changes in 4.5.0](#what-changes-in-450), [in 4.4.0](#what-changes-in-440), [in 4.3.2](#what-changes-in-432), [in 4.3.1](#what-changes-in-431) and [in 4.3.0](#what-changes-in-430). | [Upgrade](#upgrade), then [refresh costs](#6-refresh-costs) (step 6) |
+| **4.1.x or older** | Make the changes in [Actions you must take](UPGRADE-4.2.0.md#actions-you-must-take) on the 4.2.0 page. 4.2.0 was a security release, and some installs won't start or work as before without them. Also read [What changes in 4.5.0](#what-changes-in-450), [in 4.4.0](#what-changes-in-440) and the sections below it. | [Upgrade](#upgrade) on this page, not the steps on the 4.2.0 page, then [refresh costs](#6-refresh-costs) (step 6). Afterwards, read [After you upgrade](UPGRADE-4.2.0.md#after-you-upgrade) and [Things that work differently](UPGRADE-4.2.0.md#things-that-work-differently) there. |
 
 The [CHANGELOG](https://github.com/BLB3DPrinting/filaops/blob/main/CHANGELOG.md)
 lists everything that changed in each release, with its upgrade notes.
@@ -92,16 +93,16 @@ first, use another computer.
 [ISSUE-012 in KNOWN_ISSUES.md](https://github.com/BLB3DPrinting/filaops/blob/main/KNOWN_ISSUES.md)
 has the details, and what to do if it has already happened.
 
-From the `filaops` folder, check out the 4.4.0 release:
+From the `filaops` folder, check out the 4.5.0 release:
 
 ```bash
 git fetch --tags
-git checkout v4.4.0
+git checkout v4.5.0
 ```
 
 If your install follows the `main` branch instead, run `git pull`.
 
-Check that you have the new code. This should print `4.4.0`:
+Check that you have the new code. This should print `4.5.0`:
 
 ```bash
 cat backend/VERSION
@@ -124,7 +125,7 @@ restart the backend and the web server.
 
 ### 5. Confirm the upgrade
 
-This should print `"version":"4.4.0"`:
+This should print `"version":"4.5.0"`:
 
 ```bash
 curl -s http://localhost/api/v1/system/version
@@ -145,7 +146,7 @@ docker compose exec backend alembic heads
 use your backend's address in the `curl` command.)
 
 - **Still the old version?** If `cat backend/VERSION` prints the old version,
-  repeat step 3. If it prints `4.4.0`, the images weren't rebuilt: run
+  repeat step 3. If it prints `4.5.0`, the images weren't rebuilt: run
   `docker compose up -d --build` again.
 - **Migrations not at head?** Run `docker compose logs migrate` to see why the
   `migrate` service stopped, fix the cause, and run `docker compose up -d --build`
@@ -191,6 +192,34 @@ when they are recalculated. Coming from 4.3.2 or older:
    sub-assembly. Inactive items are skipped, and items built from themselves
    are named in the server log. If you correct a component's cost later, run
    it again.
+
+## What changes in 4.5.0
+
+- **Packaging is counted once per sales order, when it ships.** Units that share
+  a box share it across the whole order, and boxes are rounded up once. A box
+  that holds six can be typed as 0.1667. Completing a PACK, SHIP or LABEL step
+  no longer uses packaging.
+- **Count your packaging once if you complete pack steps on builds for stock.**
+  Boxes for units still on the shelf were already deducted, and shipping those
+  units deducts boxes again. If the units aren't in their boxes yet, count right
+  after the upgrade. If they are, count after they have shipped.
+- **Stock changes worth less than a cent are recorded.** An item with no cost no
+  longer makes a count, receipt or shipment fail.
+- **Quotes** can have line descriptions, notes and discounts, and these follow the
+  sale to its order and invoice.
+- **Production receipts** use the good units recorded on the operations. A stock
+  error stops the receipt.
+- **MRP** dates planned orders by when the demand is due.
+- **Material Types page** under Admin. New materials get a default SKU with the
+  process in it. Existing SKUs stay as they are.
+- **Offline administrator recovery** (optional): see
+  [Offline administrator recovery](admin-recovery.md).
+- **Two database migrations (106 and 107)** add empty columns. They change no
+  stored figure.
+- **Two known issues to check for,** both also in 4.4.0: a build that is short of
+  materials still completes, and a prepaid order ships without an invoice. See
+  ISSUE-013 and ISSUE-014 in
+  [KNOWN_ISSUES.md](https://github.com/BLB3DPrinting/filaops/blob/main/KNOWN_ISSUES.md).
 
 ## What changes in 4.4.0
 

@@ -17,10 +17,10 @@ This document tracks known bugs and issues in the production system.
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier
+**Affects:** 4.5.0 and earlier
 
 **Description:**
-Several screens load a fixed number of rows and have no paging, and their search boxes search only the rows already loaded. Product pickers (Create BOM, BOM components, the routing editor, new production order, the sales order wizard) load the first 500 active products. Item pickers load the first 500 items by SKU, or the first 2000 on the Purchasing page and in the inventory transactions item filter. The Routings tab shows the newest 50 routings and the inventory transactions page the newest 100. Other tables and pickers stop at a fixed number of rows, from 50 to 2000 depending on the screen. The Items page's table is not one of these: it pages through every item and its search box searches the server. Its Cards view is covered by ISSUE-010.
+Several screens load a fixed number of rows and have no paging, and their search boxes search only the rows already loaded. Product pickers (Create BOM, BOM components, the routing editor, new production order, the sales order wizard) load the first 500 active products. Item pickers load the first 500 items by SKU, or the first 2000 on the Purchasing page and in the inventory transactions item filter. The Routings tab shows the newest 50 routings. Other tables and pickers stop at a fixed number of rows, from 50 to 2000 depending on the screen. The Items page's table is not one of these: it pages through every item and its search box searches the server. Its Cards view is covered by ISSUE-010.
 
 **Workaround:**
 Narrow the list with the screen's filters where it has them. A routing that is not listed on the Routings tab can be opened from the Items page in Table view: find the item and click **Route/BOM** (shown on items whose procurement type is Make or Make or Buy). That opens the item's active routing with the highest version number; an older or inactive routing cannot be opened this way.
@@ -32,7 +32,7 @@ Narrow the list with the screen's filters where it has them. A routing that is n
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier
+**Affects:** 4.5.0 and earlier
 
 **Description:**
 The panel asks for purchase orders with the status `draft,ordered` as one value, which matches none.
@@ -47,7 +47,7 @@ Use the Purchasing page.
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier
+**Affects:** 4.5.0 and earlier
 
 **Description:**
 Choosing that sort order sends a sort field the server rejects, so the list fails to load.
@@ -62,7 +62,7 @@ Choose another sort order.
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier
+**Affects:** 4.5.0 and earlier
 
 **Description:**
 The item, order and material imports remove every comma from a number, so a price written `12,34` is imported as 1234.
@@ -77,7 +77,7 @@ Write numbers in import files with a decimal point and no thousands separator.
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier
+**Affects:** 4.5.0 and earlier
 
 **Description:**
 - An item bought by a pack with no pack size recorded is costed at its standard cost unconverted. There is no field for a pack size yet.
@@ -93,7 +93,7 @@ Write numbers in import files with a decimal point and no thousands separator.
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier
+**Affects:** 4.5.0 and earlier
 
 **Description:**
 The currency and locale settings are not applied everywhere. A number of screens still show a `$` and a decimal point whatever the setting, among them the quote form and the sales order wizard. The amounts are right; the symbol and number format are not.
@@ -105,7 +105,7 @@ The currency and locale settings are not applied everywhere. A number of screens
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier
+**Affects:** 4.5.0 and earlier
 
 **Description:**
 Cards view shows one page of items and has no controls to change the page or the page size. The **Needs Reorder** card filters only the rows on the current page, in either view, so it can miss items that are on other pages. (Before 4.4.0 the table also went back to page 1 a moment after **Next** was clicked. That is fixed in 4.4.0.)
@@ -120,7 +120,7 @@ Change the page and the page size in Table view: Cards view shows the page the t
 **Status:** Open
 **Priority:** Medium
 **Reported:** 2026-11-10
-**Affects:** 4.4.0 and earlier (Docker installs)
+**Affects:** 4.5.0 and earlier (Docker installs)
 
 **Description:**
 `docker-compose.yml` gives the containers, the data volumes and the network fixed names, so a second copy of the `filaops` folder on the same computer is not a separate install. It uses the same containers and the same data volumes.
@@ -139,7 +139,7 @@ Run one copy per computer, and upgrade the folder you already run FilaOps from. 
 
 Don't set up a second copy on a computer that holds live data. Giving it its own container, volume and network names is not enough: ports listed in a `docker-compose.override.yml` are added to the ones `docker-compose.yml` publishes rather than put in their place, and the browser sends the same sign-in cookies to every copy on `localhost`, whatever its port.
 
-On 4.4.0 and earlier, a copy on a port other than 80 also reaches the copy on the standard ports in three more ways. These three are fixed in versions after 4.4.0:
+On 4.4.0 and earlier, a copy on a port other than 80 also reaches the copy on the standard ports in three more ways. These three are fixed in 4.5.0:
 
 - The web app opened on `localhost` or `127.0.0.1` calls the backend on port 8000, whichever copy served the page. Fixed: it calls the address the page was opened on.
 - Lists such as Team Members and Customers are redirected to port 80, because the redirect drops the port the page was opened on. The browser then asks the copy on port 80 for them and sends it the sign-in cookie, or the list fails to load if nothing answers there. Fixed: the redirect keeps the port.
@@ -162,6 +162,42 @@ These steps were run with a first copy on 4.3.2 and a second copy on 4.4.0. On 4
 
 ---
 
+### ISSUE-013: Finishing a build does not stop when materials are short
+
+**Status:** Open
+**Priority:** Medium
+**Reported:** 2026-12-22
+**Affects:** 4.5.0 and earlier
+
+**Description:**
+When a production order is completed and the location it takes materials from doesn't hold enough, the finished item is still received at its full standard cost. Each short material becomes a held stock change that waits for approval. Until someone decides, that material's stock and cost are not counted, so the build looks cheaper than it was. This also happens when the material is on hand, but in another location. See [#879](https://github.com/BLB3DPrinting/filaops/issues/879).
+
+**Workaround:**
+Move materials to the default location before completing the order. Check **Pending Approvals** at the top of **Inventory > Transactions**. Approve a held change if the material was used and hasn't been counted since; approving lowers the stock, which can go below zero, so count the item afterwards. Reject it if the item has been counted since, because the count already covers it.
+
+---
+
+### ISSUE-014: Shipping a prepaid order does not create its invoice
+
+**Status:** Open
+**Priority:** Medium
+**Reported:** 2026-12-22
+**Affects:** 4.5.0 and earlier
+
+**Description:**
+When an order is paid before it has an invoice, the payment is recorded, but shipping the order does not create the invoice. The sale is missing from revenue, and receivables are too low, until the invoice exists.
+
+**Workaround:**
+Create the invoice from the order's page before or after shipping. The payment is applied to it. (An invoice that is still a draft is not in revenue either, until it is sent or a payment is recorded on it.) To list shipped orders that have none, run this read-only query on the database:
+
+```sql
+SELECT order_number, shipped_at, grand_total FROM sales_orders o
+WHERE shipped_at IS NOT NULL AND status <> 'cancelled'
+AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.sales_order_id = o.id);
+```
+
+---
+
 ## Low Priority Issues
 
 ### ISSUE-009: The MRP settings cannot be set from `.env` in a Docker install
@@ -169,7 +205,7 @@ These steps were run with a first copy on 4.3.2 and a second copy on 4.4.0. On 4
 **Status:** Open
 **Priority:** Low
 **Reported:** 2026-11-10
-**Affects:** 4.4.0
+**Affects:** 4.4.0 and 4.5.0
 
 **Description:**
 `docker-compose.yml` passes a fixed list of settings to the backend, and `MRP_ROUTING_MAKE_BUY`, `MRP_OPEN_PO_SUPPLY` and `MRP_RELEASE_COPIES_ROUTING` are not on it.

@@ -67,7 +67,7 @@ From the `filaops` folder:
 
 ```bash
 git fetch --tags
-git checkout v4.4.0
+git checkout v4.5.0
 docker compose up -d --build
 ```
 
@@ -97,9 +97,13 @@ back and try again:
 4. Put the original file back: `git checkout -- docker-compose.yml`
 5. Run the upgrade commands again.
 
-## After upgrading to 4.4.0
+## After upgrading to 4.5.0
 
-4.4.0 corrects how costs are worked out, and some stored figures only change
+If you complete pack steps on builds for stock, count your packaging once.
+[What changes in 4.5.0](https://blb3dprinting.github.io/filaops/UPGRADE/#what-changes-in-450)
+says when.
+
+Coming from 4.4.0, that is all. Coming from 4.3.2 or older, also refresh your costs: 4.4.0 corrects how costs are worked out, and some stored figures only change
 when they are recalculated:
 
 - Read the upgrade's report straight away: the lines containing `105:` in

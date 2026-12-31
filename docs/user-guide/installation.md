@@ -144,7 +144,7 @@ A healthy response looks like:
 {
   "status": "healthy",
   "checks": { "database": "ok" },
-  "version": "4.4.0"
+  "version": "4.5.0"
 }
 ```
 

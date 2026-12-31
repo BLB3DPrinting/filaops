@@ -7,17 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-31
+
 ### Added
 
+- **Quotes and invoices.** Quote lines can carry descriptions. Quote notes and discounts follow the sale through invoicing. Database migration 106 adds the supporting fields (#1089).
+- **Administrator recovery.** Enroll a single-use recovery code at the server console while you can still sign in. Store the code offline. Enroll again after use, a password or email change, or 365 days. Email resets still require working mail delivery and administrator approval. See [recovery instructions](docs/admin-recovery.md) before upgrading (#1146).
+- **Language support.** The frontend now includes translation infrastructure. This does not imply that additional languages are complete (#1127).
 - **Material Types admin page.** Admins can add, edit, deactivate and reactivate material types from Admin > Material Types, instead of only through the materials CSV import. The page lists code, name, base material, density, price per kg (in the company currency), nozzle range and status, with inactive types behind a checkbox. A type's code is set when it is created and cannot be changed, because imports and variant data refer to types by code. Deleting deactivates: items, colors and inventory that use the type keep it. The API is `GET/POST /api/v1/admin/material-types` and `GET/PATCH/DELETE /api/v1/admin/material-types/{id}`, admin only. No database migration. Units of measure are not part of this page.
 
 ### Changed
 
+- **Planning.** MRP uses demand dates to schedule planned orders (#1129).
+- **Server installations.** The optional `docker-compose.server.yml` override removes the published database and backend ports. The web service listens on loopback for use behind a proxy. Existing installations keep their default bindings unless an operator selects the override (#1146).
+- **Contributors.** CircleCI checks PR descriptions and verifies missing Python vulnerability ratings against reviewed GitHub advisories. Rerun the checklist job after editing a description. High, critical and unverified results block the dependency audit (#1147, #1148).
 - **Material type codes are stored in one standard form.** Upper case, with spaces, hyphens and dots turned into underscores, so `ABS GF`, `ABS-GF` and `abs_gf` are all `ABS_GF`. This applies to the Material Types page, its API and the materials CSV import. The import now finds an existing type under any of those spellings instead of adding a second one, which is how pairs such as "Abs Gf" and "Abs-Gf" appeared. Existing codes are not renamed and existing types are not merged. Admin > Material Types lists likely duplicates (`GET /api/v1/admin/material-types/duplicates`, admin only, read only).
 - **New material items get SKUs with the process in them by default:** `MAT-{process}-{type}-{color}`, for example `MAT-FDM-PLA_MATTE-CHARCOAL`. It is only a default. The Create Material form has a SKU field that shows it and takes the shop's own SKU instead (`sku` on `POST /api/v1/items/material`); a SKU another item already uses is refused. Existing SKUs are never renamed: an item for the same type and colour is found by either SKU format or by its type and colour, and is updated, not duplicated. SKUs in a materials CSV import are used as written. An item is reused only if it is a material or supply item for that same type and colour, so a finished good linked to a type, or another material whose own SKU looks like the default, is left alone; the request gets a 409 asking for its own SKU instead. When the default would pass the 50 characters a SKU holds, the shorter `MAT-{type}-{color}` is used, and if that is too long too the form asks for the shop's own SKU. `GET /api/v1/materials/types` and the diameter `PATCH /api/v1/materials/types/{code}` now also return each type's `process_type`. Codes stored before this change (`ABS--GF`, `PA6.CF`) are matched in their standard form, and a CSV row whose material type has no letters or digits is reported instead of imported.
 
 ### Fixed
 
+- **Quote conversion.** Portal orders preserve the quoted subtotal, shipping and tax. Full discounts work, and price levels apply once (#1090, #1093).
+- **Production receipts.** Receipts use recorded good units and stop on inventory posting errors. Sales orders wait for linked production receipts and retain existing shipping states (#1134).
+- **Admin pages.** Inventory transactions paginate correctly. Customer lists, order views and the dashboard recover from failed reads. A failed page leaves navigation available (#1135-#1138, #1141).
+- **Editing.** Order line validation and change reasons appear beside the selected line. Production start errors appear beside the operation. On-hand and BOM edits avoid unnecessary work across the page (#1139, #1140, #1142-#1144).
+- **Invoice search covers every invoice.** It finds invoices by invoice number, customer or order across the whole list, not only the page on screen, and the results are paged (#1145).
 - **The Material Types editor's field labels are readable.** The dialog used the dark style while its fields used the light one, so labels were grey on dark grey. It now uses the light style. Fields that needed explaining have a help line: strength (1 weakest to 10 strongest), density, max flow and display order. The price multiplier field is no longer shown, because nothing computes a price with it yet; a stored value is kept unchanged. The process list also offers any process already used by a material type. After a deactivate, reactivate or save, the list shows the change at once from the server's reply instead of waiting for a reload of the list, which on some installs only showed after leaving the page. The Create Material form no longer keeps a SKU typed for the previous item.
 - **A Docker install on a port other than 80 no longer sends its lists to port 80.** The frontend container passed the backend the host name without the port, and the backend builds its redirects from that. A list whose address is called without its trailing slash (Team Members, Customers, Purchase Orders, Quotes and others) is answered with a redirect, and the redirect pointed at `http://localhost/...`. On an install published on port 8080, say, the list failed to load, or the browser asked whatever else answers on port 80 and sent it the sign-in cookie. The redirect now keeps the host name and port the browser used. Installs on port 80, and installs behind a proxy on the standard HTTPS port, behave as before.
 - **The Docker web app calls its own address on `localhost` too.** Opened on `localhost` or `127.0.0.1`, the app ignored the `/api` proxy in its own container and called `http://localhost:8000` directly. That worked only while the backend was published on port 8000, and with two copies on one computer the page from one copy talked to whichever backend held port 8000. The frontend container now tells the app it sits behind the proxy, and the app calls the address the page was opened on, whatever the host name or port. `VITE_API_URL`, set on the frontend container or at build time, still takes precedence, and `npm run dev` still calls `http://localhost:8000`. `docker-compose.yml` publishes the same ports as before.
@@ -34,10 +47,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Authentication.** Migration 107 supports offline recovery and session invalidation. Recovery expires outstanding reset requests. Password reset and login updates recheck account state to prevent concurrent changes from overwriting recovery (#1146).
+- **Outbound requests.** The outbound guard rejects blocked IP literals before name resolution (#1084).
+- **Frontend tests.** The test dependency `parse5` now uses version 8.1.1 (#1146).
 - **React Router 7.18.4 → 7.18.7.** `react-router` and `react-router-dom` ship in the web app. The update clears two high-severity advisories: denial of service through route-manifest path expansion during server-side rendering ([GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f)) and prototype pollution in the bundled turbo-stream deserializer ([GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)). FilaOps renders in the browser only and does not use server-side rendering. Lockfile-only change within the version range `package.json` already allowed.
 - **Frontend dev dependency cross-spawn 7.0.6 → 7.1.2.** Clears a critical advisory, command injection on Windows when spawning batch files ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). It is a development-only dependency of the build and test tools and is not part of the production build. The same lockfile update moves the `typescript-eslint` packages 8.67.0 → 8.74.0 and their `minimatch` to 11.0.10, which clears a moderate advisory ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)) in the lint toolchain.
 - **Frontend dev dependency ws 8.21.3 → 8.23.1.** Clears a high-severity advisory, memory exhaustion through unbounded automatic pong replies ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)). It is a development-only dependency of Storybook and the browser test runner and is not part of the production build. Lockfile-only change.
 - **Backend dependency semver 3.1.0 → 3.1.3.** Clears a high-severity advisory, slow regular-expression matching on crafted version strings ([GHSA-3qgw-g8j9-rcg4](https://github.com/advisories/GHSA-3qgw-g8j9-rcg4)). FilaOps uses the package only to compare its own version with the latest release tag when checking for updates.
+- **Frontend dev dependencies ws 8.23.1 → 8.23.4 and js-yaml 4.3.2 → 4.3.3.** Clears high-severity denial-of-service advisories published at the end of December 2026 ([GHSA-rx28-c24h-x234](https://github.com/advisories/GHSA-rx28-c24h-x234), [GHSA-w7p6-25gg-jppr](https://github.com/advisories/GHSA-w7p6-25gg-jppr), [GHSA-8862-65x6-997w](https://github.com/advisories/GHSA-8862-65x6-997w), [GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525)). Both are development-only and are not part of the production build. Lockfile-only change.
+
+### Known issues
+
+- **Finishing a build does not stop when materials are short (ISSUE-013).** The finished item is received at full cost, and the shortage waits under Pending Approvals.
+- **Shipping a prepaid order does not create its invoice (ISSUE-014).** Create the invoice by hand, or the sale is missing from revenue.
+
+Both were in 4.4.0 too. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+### Upgrade notes
+
+- **Back up first,** just before you upgrade and while nobody is using FilaOps. Follow [step 1 of Upgrading FilaOps](docs/UPGRADE.md#1-back-up).
+- **Two database migrations (106 and 107).** They only add empty columns, for quote descriptions and discounts and for offline administrator recovery. No stored figure changes, and nobody is signed out.
+- **Packaging is used when an order ships, once per order.** Completing a PACK, SHIP or LABEL step no longer uses it. If you have been completing pack steps on builds for stock, count your packaging once: right after the upgrade if the units on the shelf aren't in their boxes yet, or after they have shipped if they are.
+- **Receipts count recorded good units.** A production order is received by the good units recorded on its operations, and a stock error stops the receipt instead of being skipped.
+- **Default SKUs for new materials include the process,** such as `MAT-FDM-PLA_MATTE-CHARCOAL`. Existing SKUs are not renamed.
+- **Offline administrator recovery is optional.** To use it, enroll a code while you can still sign in. See [Offline administrator recovery](docs/admin-recovery.md).
+- **Upgrading:** check out `v4.5.0` and rebuild (`docker compose up -d --build`).
+- **Coming from 4.3.2 or older?** Read [Upgrading FilaOps](docs/UPGRADE.md) first. You can go straight to 4.5.0, and the cost refresh from 4.4.0 still applies to you.
 
 ## [4.4.0] - 2026-11-11
 
